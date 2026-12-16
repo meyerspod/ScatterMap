@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.6.0';
+var VERSION = '0.6.1';
 var SCHEMA = 2;
 var STORE_KEY = 'buddy.v1';
 
@@ -1595,8 +1595,10 @@ document.addEventListener('change', function (e) {
 });
 
 // Every tap is a chance to unlock sound, speech and the wake lock.
+// Not on the phone: it never plays sound and should be free to lock its screen.
 document.addEventListener('pointerdown', function () {
   UI.lastTouch = Date.now();
+  if (IS_PHONE) return;
   if (!Sound.running()) Sound.unlock().then(function (ok) { if (ok) log('audio', 'unlocked by tap'); });
   unlockSpeech();
   keepAwake();
@@ -1653,10 +1655,17 @@ function eventReminders() {
   });
 }
 
+// Overnight audio (plays even when muted, shows on the lock screen) only when it is needed.
+function wantPlayback(m) {
+  if (Sound.noisePlaying() || Sound.alarmActive()) return true;
+  return (m === 'night' || m === 'wake') && !!(S.sleep.noiseOn || S.sleep.alarmOn);
+}
+
 function tick() {
   var newDay = ensureToday();
   gcalFetch(false);
   var m = mode();
+  if (!IS_PHONE && m !== 'parent') Sound.setPlayback(wantPlayback(m));
   if (m !== UI.lastMode) {
     var prev = UI.lastMode;
     UI.lastMode = m;

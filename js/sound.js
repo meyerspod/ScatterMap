@@ -9,6 +9,7 @@ var Sound = (function () {
   var noise = null;
   var alarm = null;
   var keepAlive = null;
+  var playbackOn = false;
   var buffers = {};
   var onLog = function () {};
 
@@ -18,8 +19,7 @@ var Sound = (function () {
     if (ctx) return ctx;
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) { onLog('audio', 'Web Audio not supported'); return null; }
-    // Safari 16.4+: "playback" keeps sound playing even when the device is muted.
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    setSessionType();
     ctx = new AC();
     master = ctx.createGain();
     master.gain.value = 1;
@@ -39,9 +39,41 @@ var Sound = (function () {
     } catch (e) {}
     var p = ctx.state === 'running' ? Promise.resolve() : ctx.resume();
     return p.then(function () {
-      startKeepAlive();
+      if (playbackOn) startKeepAlive();
       return ctx.state === 'running';
     }).catch(function () { return false; });
+  }
+
+  // Safari 16.4+ audio modes:
+  //   "ambient"  (day): short sounds only. Follows the mute setting and never shows up on the
+  //              lock screen as a media player.
+  //   "playback" (overnight, only when sleep sounds or the alarm are on): keeps playing even when
+  //              muted. iOS then lists Buddy on the lock screen like a music app, which is the cost.
+  function setSessionType() {
+    try { if (navigator.audioSession) navigator.audioSession.type = playbackOn ? 'playback' : 'ambient'; } catch (e) {}
+  }
+
+  function setPlayback(on) {
+    on = !!on;
+    if (on === playbackOn) return;
+    playbackOn = on;
+    setSessionType();
+    if (on) startKeepAlive(); else stopKeepAlive();
+    try {
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.metadata = on && window.MediaMetadata ? new MediaMetadata({
+          title: 'Sleep sounds', artist: 'Buddy',
+          artwork: [{ src: 'img/icon-512.png', sizes: '512x512', type: 'image/png' }]
+        }) : null;
+      }
+    } catch (e) {}
+    onLog('audio', on ? 'overnight mode (plays even when muted)' : 'day mode');
+  }
+
+  function stopKeepAlive() {
+    if (!keepAlive) return;
+    try { keepAlive.stop(); } catch (e) {}
+    keepAlive = null;
   }
 
   // A silent looping source so the audio session never goes idle overnight.
@@ -210,6 +242,7 @@ var Sound = (function () {
     setLogger: setLogger, unlock: unlock, running: running, state: state,
     noiseStart: noiseStart, noiseStop: noiseStop, noisePlaying: noisePlaying,
     ding: ding, fanfare: fanfare, timesUp: timesUp,
-    alarmStart: alarmStart, alarmStop: alarmStop, alarmActive: alarmActive
+    alarmStart: alarmStart, alarmStop: alarmStop, alarmActive: alarmActive,
+    setPlayback: setPlayback, playback: function () { return playbackOn; }
   };
 })();
