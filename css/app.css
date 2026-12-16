@@ -19,7 +19,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .icon.fill { fill: currentColor; }
 
 #screen { position: fixed; inset: 0; padding: env(safe-area-inset-top) 24px 24px; display: flex; flex-direction: column; }
-#grownup { position: fixed; left: 0; top: 0; width: 90px; height: 90px; z-index: 50; }
+#grownup { position: fixed; left: 0; top: 0; width: 100px; height: 100px; z-index: 50; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
 
 /* ---------- day ---------- */

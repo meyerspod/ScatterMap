@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.3.0';
+var VERSION = '0.3.1';
 var SCHEMA = 2;
 var STORE_KEY = 'buddy.v1';
 
@@ -948,7 +948,7 @@ function pGeneral() {
     '<textarea id="backup" rows="5">' + esc(JSON.stringify(Object.assign({}, S, { log: [] }))) + '</textarea>' +
     '<button class="pill" data-action="p-restore">Restore from text</button>' +
     '<button class="pill danger" data-action="p-reset">Reset everything</button></section>' +
-    '<p class="note">Buddy ' + VERSION + '.' + (IS_PHONE ? '' : ' To open these settings, press and hold the top-left corner of the screen for 3 seconds.') + '</p>';
+    '<p class="note">Buddy ' + VERSION + '.' + (IS_PHONE ? '' : ' To open these settings, hold the top-left corner for 3 seconds, or tap it 5 times quickly.') + '</p>';
 }
 
 function pTest() {
@@ -1132,16 +1132,25 @@ document.addEventListener('pointerdown', function () {
   keepAwake();
 }, true);
 
-// Hidden grown-up door: hold the top-left corner for 3 seconds.
+// Hidden grown-up door: hold the top-left corner for 3 seconds, or tap it 5 times quickly.
+// Uses touch events directly: on iPad a long press can make Safari cancel pointer events.
 (function () {
-  var spot = document.getElementById('grownup'), t = null;
+  var spot = document.getElementById('grownup'), t = null, taps = [];
+  function open() { cancel(); taps = []; if (UI.overlay !== 'pin' && UI.overlay !== 'parent') requestPin(openParent); }
   function cancel() { clearTimeout(t); t = null; }
-  spot.addEventListener('pointerdown', function (e) {
-    e.preventDefault();
+  function down(e) {
+    if (e.cancelable) e.preventDefault();
     cancel();
-    t = setTimeout(function () { t = null; requestPin(openParent); }, 3000);
-  });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { spot.addEventListener(n, cancel); });
+    t = setTimeout(open, 3000);
+    var now = Date.now();
+    taps = taps.filter(function (x) { return now - x < 2000; });
+    taps.push(now);
+    if (taps.length >= 5) open();
+  }
+  spot.addEventListener('touchstart', down, { passive: false });
+  spot.addEventListener('mousedown', down);
+  ['touchend', 'touchcancel', 'mouseup', 'mouseleave'].forEach(function (n) { spot.addEventListener(n, cancel); });
+  spot.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 })();
 
 document.addEventListener('visibilitychange', function () {

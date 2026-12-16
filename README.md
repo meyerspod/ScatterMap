@@ -14,7 +14,7 @@ It is a plain web page with no build step and no server. All data stays on the i
 - **School days and weekends:** each routine can be set to every day, school days or no-school days, and school days and no-school days each get their own wake-up and lights-out times. Lights out follows the next day, so Friday night uses the weekend time. Add breaks (winter break, summer) and flip any single day for snow days or sick days.
 - **Events and countdowns:** today's events show along the bottom of the screen ("Soccer 4:00 PM") with a spoken reminder beforehand. Countdowns show "5 sleeps until My birthday", on the day screen and when he taps the screen at night. Events can happen once, every week or every year.
 - **Phone sync:** change settings, check off tasks, give rewards and see the iPad's activity log from your phone. Uses Firebase (free) once it is set up, see below.
-- **Grown-up settings:** hold the top-left corner of the screen for 3 seconds, then enter the code (starts as **1234**, change it under General).
+- **Grown-up settings:** hold the top-left corner of the screen for 3 seconds (or tap it 5 times quickly), then enter the code (starts as **1234**, change it under General).
 
 ## Files
 
