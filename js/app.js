@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.3.1';
+var VERSION = '0.3.2';
 var SCHEMA = 2;
 var STORE_KEY = 'buddy.v1';
 
@@ -418,7 +418,7 @@ function renderDay() {
     var n = nextRoutine();
     h += '<main class="free">' + icon('heart', 'big') + '<h1>Free time' + esc(greetingName()) + '!</h1>' +
       (n ? '<p>Next up: ' + esc(n.name) + ' at ' + fmtHM(n.start) + '</p>' : '') + '</main>';
-    return h + todayStrip();
+    return h + todayStrip() + versionTag();
   }
 
   var dc = doneCount(r), total = r.tasks.length;
@@ -434,8 +434,10 @@ function renderDay() {
       '</div>';
   });
   h += '</div></main>';
-  return h + todayStrip();
+  return h + todayStrip() + versionTag();
 }
+
+function versionTag() { return '<span class="ver">' + VERSION + '</span>'; }
 
 // Today's events and upcoming countdowns, along the bottom of the day screen.
 function todayStrip() {
@@ -1236,6 +1238,21 @@ tick();
 setInterval(tick, 1000);
 keepAwake();
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js').catch(function (e) { log('app', 'offline cache failed: ' + e.message); });
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1')) {
+  var hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(function (reg) {
+    // Look for a new version every hour, and whenever the app comes back to the front.
+    setInterval(function () { reg.update().catch(function () {}); }, 3600000);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') reg.update().catch(function () {}); });
+  }).catch(function (e) { log('app', 'offline cache failed: ' + e.message); });
+  // When a new version arrives, reload into it, but only while nothing is going on.
+  var updateWaiting = false;
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (!hadController) { hadController = true; return; }
+    updateWaiting = true;
+    log('app', 'new version downloaded');
+  });
+  setInterval(function () {
+    if (updateWaiting && mode() === 'day' && !UI.overlay) { log('app', 'reloading into new version'); location.reload(); }
+  }, 5000);
 }

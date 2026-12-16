@@ -1,6 +1,7 @@
 // Keeps a copy of the app on the device so it still opens if the Wi-Fi drops.
 // Network first: when online you always get the newest version.
-var CACHE = 'buddy-v5';
+// Bump CACHE whenever the app changes so devices pick up the new copy.
+var CACHE = 'buddy-v6';
 var FILES = ['./', 'index.html', 'css/app.css', 'js/icons.js', 'js/sound.js', 'js/app.js', 'js/sync.js', 'js/firebase-config.js', 'js/vendor/firebase.js', 'manifest.webmanifest', 'img/icon-180.png', 'img/icon-512.png'];
 
 self.addEventListener('install', function (e) {
@@ -15,7 +16,8 @@ self.addEventListener('activate', function (e) {
 
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(function (res) {
+  // no-cache: always ask GitHub whether the file changed, instead of reusing the browser's copy for 10 minutes.
+  e.respondWith(fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(function (res) {
     var copy = res.clone();
     caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
     return res;

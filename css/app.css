@@ -265,3 +265,5 @@ button.give { background: #dcfce7; color: #15803d; }
 }
 .paircode::placeholder { color: #cbd5e1; letter-spacing: 2px; text-transform: none; }
 body.mode-parent #grownup { display: none; }
+
+.ver { position: fixed; right: 8px; bottom: 4px; font-size: 11px; color: #cbd5e1; pointer-events: none; }
