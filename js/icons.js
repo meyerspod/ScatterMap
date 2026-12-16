@@ -38,6 +38,12 @@ var ICONS = {
   house: '<path d="M6 22L24 8l18 14M11 18v23h26V18M20 41V29h8v12"/>',
   plane: '<path d="M43 7L5 21l13 5 4 14 6-9 10 6zM18 26L43 7"/>',
   people: '<circle cx="17" cy="15" r="6"/><circle cx="33" cy="17" r="5"/><path d="M5 40c0-8 5-13 12-13s12 5 12 13M29 28c7-1 13 3 13 12"/>',
+  hourglass: '<path d="M13 6h22M13 42h22M16 6c0 10 15 12 15 18s-15 8-15 18M32 6c0 10-15 12-15 18s15 8 15 18"/><path d="M19 38h10l-5-5z"/>',
+  x: '<path d="M14 14l20 20M34 14L14 34"/>',
+  plus: '<path d="M24 10v28M10 24h28"/>',
+  minus: '<path d="M10 24h28"/>',
+  back: '<path d="M30 10L16 24l14 14"/>',
+  next: '<path d="M18 10l14 14-14 14"/>',
   gear: '<circle cx="24" cy="24" r="6"/><path d="M24 4v6M24 38v6M4 24h6M38 24h6M9.9 9.9l4.2 4.2M33.9 33.9l4.2 4.2M9.9 38.1l4.2-4.2M33.9 14.1l4.2-4.2"/>'
 };
 

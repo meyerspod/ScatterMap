@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.3.3';
+var VERSION = '0.4.0';
 var SCHEMA = 2;
 var STORE_KEY = 'buddy.v1';
 
@@ -48,6 +48,8 @@ var DEFAULTS = {
     overrides: {}
   },
   events: [],
+  // Countdowns he makes himself: { id, icon, label, kind: 'days' | 'minutes', date | startAt + endAt }.
+  countdowns: [],
   sleep: {
     school: { wake: '07:00', bedtime: '20:00' },
     off: { wake: '08:00', bedtime: '20:30' },
@@ -258,11 +260,14 @@ function eventsToday(d) {
 }
 function countdowns(d) {
   d = d || new Date();
+  var own = (S.countdowns || []).filter(function (c) { return c.kind === 'days'; })
+    .map(function (c) { return { ev: { label: c.label || 'your countdown', icon: c.icon }, n: Math.round((parseDateKey(c.date) - parseDateKey(dateKey(d))) / 86400000) }; });
   return S.events.filter(function (e) { return e.countdown; })
-    .map(function (e) { return { ev: e, n: daysUntil(e, d) }; })
+    .map(function (e) { return { ev: e, n: daysUntil(e, d) }; }).concat(own)
     .filter(function (x) { return x.n > 0 && x.n <= 100; })
     .sort(function (a, b) { return a.n - b.n; }).slice(0, 3);
 }
+function fmtDate(k) { return parseDateKey(k).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); }
 function sleepsText(n) { return n + (n === 1 ? ' sleep' : ' sleeps'); }
 function isDone(rid, tid) { return !!(S.day.done[rid] && S.day.done[rid][tid]); }
 function doneCount(r) { return r.tasks.filter(function (t) { return isDone(r.id, t.id); }).length; }
@@ -327,6 +332,7 @@ function keepAwake() {
 var UI = {
   lastMode: null, lastActiveId: undefined, selected: null,
   overlay: IS_PHONE ? 'parent' : null, timer: null, parentTab: 'today',
+  page: 'routines', calMonth: null, calSel: null, cdDraft: null, lastTouch: Date.now(), scrollToNow: true,
   pin: '', pinThen: null, pinError: false,
   peekUntil: 0, spoken: {}
 };
@@ -381,11 +387,25 @@ var $overlay = document.getElementById('overlay');
 
 function render() {
   var m = mode();
+  // Keep the scroll position when redrawing the same page.
+  var old = $screen.querySelector('.content, .pbody');
+  var oldKey = old ? old.getAttribute('data-page') || 'parent-' + UI.parentTab : '';
+  var oldTop = old ? old.scrollTop : 0;
   document.body.className = 'mode-' + m;
   if (m === 'parent') $screen.innerHTML = renderParent();
   else if (m === 'night') $screen.innerHTML = renderNight();
   else if (m === 'wake') $screen.innerHTML = renderWake();
   else $screen.innerHTML = renderDay();
+  var box = $screen.querySelector('.content, .pbody');
+  if (box) {
+    var key = box.getAttribute('data-page') || 'parent-' + UI.parentTab;
+    if (key === oldKey) box.scrollTop = oldTop;
+    if (UI.scrollToNow && key === 'routines') {
+      var now = box.querySelector('.rsec.now');
+      box.scrollTop = now ? now.offsetTop - box.offsetTop - 6 : 0;
+      UI.scrollToNow = false;
+    }
+  }
   renderOverlay();
   updateClocks();
 }
@@ -404,63 +424,215 @@ function updateClocks() {
 }
 
 function renderDay() {
-  var act = activeRoutine();
-  var r = UI.selected ? findRoutine(UI.selected) : act;
-  var h = '<header class="top">' + clockHTML() +
-    '<div class="date" data-clock="date"></div>' +
-    '<span class="daytype ' + dayType(new Date()) + '">' + esc(dayTypeLabel(new Date())) + '</span>' +
+  var page = UI.page || 'routines';
+  var now = new Date();
+  var h = '<header class="top">' + clockHTML() + '<div class="date" data-clock="date"></div>' +
+    '<span class="daytype ' + dayType(now) + '">' + esc(dayTypeLabel(now)) + '</span>' +
     '<button class="stars-btn" data-action="rewards">' + icon('star', 'fill') + '<b>' + S.stars + '</b></button></header>';
-
-  h += '<nav class="tabs">' + routinesFor().map(function (x) {
-    var all = x.tasks.length && doneCount(x) === x.tasks.length;
-    return '<button class="tab' + (r && r.id === x.id ? ' on' : '') + (act && act.id === x.id ? ' now' : '') +
-      '" style="--c:' + x.color + '" data-action="pick" data-rid="' + x.id + '">' + icon(x.icon) +
-      '<span>' + esc(x.name) + '</span>' + (all ? icon('check', 'tick') : '') + '</button>';
+  var body = page === 'calendar' ? renderCalendarPage() : page === 'countdowns' ? renderCountdownsPage() : renderRoutinesPage();
+  h += '<div class="content" data-page="' + page + '">' + body + '</div>';
+  var evN = eventsToday(now).length;
+  h += '<nav class="nav">' + [['routines', 'Routines', 'check'], ['calendar', 'Calendar', 'calendar'], ['countdowns', 'Countdowns', 'hourglass']].map(function (p) {
+    var badge = p[0] === 'calendar' && evN ? '<i class="badge">' + evN + '</i>' : '';
+    return '<button class="navbtn' + (page === p[0] ? ' on' : '') + '" data-action="page" data-page="' + p[0] + '">' + icon(p[2]) + '<span>' + p[1] + '</span>' + badge + '</button>';
   }).join('') + '</nav>';
+  return h + versionTag();
+}
 
-  if (!r) {
+// ---------- page: routines (every routine for today, grouped by time of day) ----------
+
+function taskCard(r, t) {
+  var done = isDone(r.id, t.id);
+  return '<div class="card' + (done ? ' done' : '') + '" role="button" data-action="toggle" data-rid="' + r.id + '" data-tid="' + t.id + '">' +
+    '<span class="ic">' + icon(t.icon) + '</span><span class="lbl">' + esc(t.label) + '</span>' +
+    (done ? '<span class="chk">' + icon('check') + '</span>' : '') +
+    (t.minutes && !done ? '<button class="tmr" data-action="timer" data-rid="' + r.id + '" data-tid="' + t.id + '">' + icon('timer') + t.minutes + ' min</button>' : '') +
+    '</div>';
+}
+
+function renderRoutinesPage() {
+  var list = routinesFor(), act = activeRoutine();
+  if (!list.length) return '<div class="free">' + icon('heart', 'big') + '<h1>No routines today</h1></div>';
+  var h = '';
+  if (!act) {
     var n = nextRoutine();
-    h += '<main class="free">' + icon('heart', 'big') + '<h1>Free time' + esc(greetingName()) + '!</h1>' +
-      (n ? '<p>Next up: ' + esc(n.name) + ' at ' + fmtHM(n.start) + '</p>' : '') + '</main>';
-    return h + todayStrip() + versionTag();
+    h += '<div class="freebar">' + icon('heart') + '<b>Free time' + esc(greetingName()) + '!</b>' +
+      (n ? '<span>Next: ' + esc(n.name) + ' at ' + fmtHM(n.start) + '</span>' : '') + '</div>';
   }
-
-  var dc = doneCount(r), total = r.tasks.length;
-  h += '<main class="routine" style="--c:' + r.color + '">' +
-    '<div class="rhead"><h1>' + esc(r.name) + '</h1><span class="count">' + dc + ' of ' + total + ' done</span></div>' +
-    '<div class="bar"><i style="width:' + (total ? dc / total * 100 : 0) + '%"></i></div><div class="cards">';
-  r.tasks.forEach(function (t) {
-    var done = isDone(r.id, t.id);
-    h += '<div class="card' + (done ? ' done' : '') + '" role="button" data-action="toggle" data-rid="' + r.id + '" data-tid="' + t.id + '">' +
-      '<span class="ic">' + icon(t.icon) + '</span><span class="lbl">' + esc(t.label) + '</span>' +
-      (done ? '<span class="chk">' + icon('check') + '</span>' : '') +
-      (t.minutes && !done ? '<button class="tmr" data-action="timer" data-rid="' + r.id + '" data-tid="' + t.id + '">' + icon('timer') + t.minutes + ' min</button>' : '') +
-      '</div>';
+  list.forEach(function (r) {
+    var dc = doneCount(r), total = r.tasks.length, isNow = act && act.id === r.id;
+    h += '<section class="rsec' + (isNow ? ' now' : '') + (total && dc === total ? ' alldone' : '') + '" style="--c:' + r.color + '">' +
+      '<div class="rhead">' + icon(r.icon) + '<h2>' + esc(r.name) + '</h2>' +
+      (isNow ? '<span class="nowtag">Now</span>' : '<span class="when">' + fmtHM(r.start) + '</span>') +
+      '<span class="count">' + (total && dc === total ? icon('check') + ' All done' : dc + ' of ' + total) + '</span></div>' +
+      '<div class="bar"><i style="width:' + (total ? dc / total * 100 : 0) + '%"></i></div>' +
+      '<div class="cards">' + r.tasks.map(function (t) { return taskCard(r, t); }).join('') + '</div></section>';
   });
-  h += '</div></main>';
-  return h + todayStrip() + versionTag();
+  return h;
+}
+
+// ---------- page: calendar ----------
+
+function daysBetween(a, b) {
+  return Math.round((parseDateKey(dateKey(b)) - parseDateKey(dateKey(a))) / 86400000);
+}
+
+// Events and his own day countdowns that land on date d.
+function itemsOn(d) {
+  var k = dateKey(d);
+  var out = S.events.filter(function (e) { return occursOn(e, d); }).map(function (e) {
+    return { icon: e.icon, label: e.label, time: e.time || '' };
+  });
+  (S.countdowns || []).forEach(function (c) {
+    if (c.kind === 'days' && c.date === k) out.push({ icon: c.icon, label: c.label || 'Countdown', time: '' });
+  });
+  return out.sort(function (a, b) { return toMin(a.time || '00:00') - toMin(b.time || '00:00'); });
+}
+
+function relDay(n) {
+  if (n === 0) return 'Today';
+  if (n === 1) return 'Tomorrow';
+  if (n === -1) return 'Yesterday';
+  return n > 0 ? 'In ' + sleepsText(n) : (-n) + ' days ago';
+}
+
+function renderCalendarPage() {
+  var today = new Date(), todayK = dateKey(today);
+  var base = UI.calMonth ? parseDateKey(UI.calMonth) : new Date(today.getFullYear(), today.getMonth(), 1);
+  var sel = UI.calSel || todayK;
+  var daysInMonth = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
+  var rows = Math.ceil((base.getDay() + daysInMonth) / 7);
+  var start = addDays(base, -base.getDay());
+  var h = '<div class="cal"><div class="calgrid"><div class="calhead">' +
+    '<button class="calnav" data-action="cal-move" data-d="-1">' + icon('back') + '</button>' +
+    '<h2>' + esc(base.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })) + '</h2>' +
+    '<button class="calnav" data-action="cal-move" data-d="1">' + icon('next') + '</button></div>' +
+    '<div class="wk">' + DAY_NAMES.map(function (n) { return '<span>' + n.slice(0, 3) + '</span>'; }).join('') + '</div>' +
+    '<div class="cells" style="--rows:' + rows + '">';
+  for (var i = 0; i < rows * 7; i++) {
+    var d = addDays(start, i), k = dateKey(d), items = itemsOn(d);
+    h += '<button class="cell ' + dayType(d) + (d.getMonth() !== base.getMonth() ? ' out' : '') + (k === todayK ? ' today' : '') + (k === sel ? ' sel' : '') +
+      '" data-action="cal-day" data-k="' + k + '"><span class="num">' + d.getDate() + '</span><span class="dots">' +
+      items.slice(0, 3).map(function (it) { return icon(it.icon); }).join('') + (items.length > 3 ? '<small>+' + (items.length - 3) + '</small>' : '') + '</span></button>';
+  }
+  h += '</div></div>';
+  var sd = parseDateKey(sel), list = itemsOn(sd), n = daysBetween(today, sd);
+  h += '<aside class="calday"><h2>' + esc(sd.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })) + '</h2>' +
+    '<p class="rel">' + esc(relDay(n)) + ' &middot; ' + esc(dayTypeLabel(sd)) + '</p>';
+  if (!list.length) h += '<p class="empty">Nothing planned yet.</p>';
+  list.forEach(function (it) {
+    h += '<div class="item">' + icon(it.icon) + '<b>' + esc(it.label) + '</b>' + (it.time ? '<small>' + fmtHM(it.time) + '</small>' : '') + '</div>';
+  });
+  if (sel !== todayK) h += '<button class="pill" data-action="cal-today">Back to today</button>';
+  return h + '</aside></div>';
+}
+
+// ---------- page: countdowns ----------
+
+var CD_ICONS = ['cake', 'gift', 'plane', 'ball', 'house', 'people', 'star', 'heart', 'music', 'plate', 'book', 'toys', 'paw', 'bus', 'trophy', 'sun'];
+
+function fmtLeft(ms) {
+  var s = Math.max(0, Math.ceil(ms / 1000)), hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+  return (hh ? hh + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0');
+}
+
+function allCountdowns() {
+  var today = new Date(), now = Date.now(), out = [];
+  (S.countdowns || []).forEach(function (c) {
+    if (c.kind === 'minutes') out.push({ c: c, own: true, sort: -1e9 + Math.max(0, c.endAt - now) });
+    else { var n = daysBetween(today, parseDateKey(c.date)); if (n >= 0) out.push({ c: c, own: true, n: n, sort: n }); }
+  });
+  S.events.forEach(function (e) {
+    if (!e.countdown) return;
+    var n = daysUntil(e, today);
+    if (n >= 0 && n <= 365) out.push({ c: { id: 'ev-' + e.id, icon: e.icon, label: e.label, kind: 'days' }, own: false, n: n, sort: n });
+  });
+  return out.sort(function (a, b) { return a.sort - b.sort; });
+}
+
+function renderCountdownsPage() {
+  var list = allCountdowns(), now = Date.now();
+  var h = '<div class="cdhead"><h1>Countdowns</h1><button class="newcd" data-action="cd-new">' + icon('plus') + 'New countdown</button></div>';
+  if (!list.length) return h + '<div class="free">' + icon('hourglass', 'big') + '<h1>No countdowns yet</h1><p>Tap New countdown to make one!</p></div>';
+  h += '<div class="cds">';
+  list.forEach(function (x) {
+    var c = x.c, label = c.label || '';
+    h += '<div class="cd' + (x.own ? '' : ' grown') + '">' + (x.own ? '<button class="cdx" data-action="cd-del" data-id="' + c.id + '">' + icon('x') + '</button>' : '') +
+      '<span class="ic">' + icon(c.icon) + '</span>';
+    if (c.kind === 'minutes') {
+      var left = c.endAt - now, frac = Math.max(0, Math.min(1, left / (c.endAt - c.startAt)));
+      h += '<svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="ring-bg"/><circle cx="50" cy="50" r="44" class="ring-fg" data-ring="' + c.id +
+        '" stroke-dasharray="' + (frac * 276.5) + ' 276.5" transform="rotate(-90 50 50)"/></svg>' +
+        '<b class="cdn" data-cd="' + c.id + '">' + (left > 0 ? fmtLeft(left) : 'Now!') + '</b><small>' + (left > 0 ? 'left' : '') + '</small>';
+    } else {
+      h += '<b class="cdn">' + (x.n === 0 ? 'Today!' : x.n) + '</b><small>' + (x.n === 0 ? '' : (x.n === 1 ? 'sleep' : 'sleeps')) + '</small>';
+    }
+    h += '<span class="lbl">' + esc(label) + '</span></div>';
+  });
+  return h + '</div>';
+}
+
+function updateCountdowns() {
+  if (UI.page !== 'countdowns') return;
+  var now = Date.now();
+  (S.countdowns || []).forEach(function (c) {
+    if (c.kind !== 'minutes') return;
+    var el = $screen.querySelector('[data-cd="' + c.id + '"]');
+    if (!el) return;
+    var left = c.endAt - now;
+    el.textContent = left > 0 ? fmtLeft(left) : 'Now!';
+    var ring = $screen.querySelector('[data-ring="' + c.id + '"]');
+    if (ring) ring.setAttribute('stroke-dasharray', (Math.max(0, left / (c.endAt - c.startAt)) * 276.5) + ' 276.5');
+  });
+}
+
+// Finish minute countdowns, and tidy up old ones. Only the kid's screen does this.
+function checkCountdowns() {
+  if (IS_PHONE || !S.countdowns) return;
+  var now = Date.now(), todayK = dateKey(), changed = false;
+  S.countdowns.forEach(function (c) {
+    if (c.kind === 'minutes' && !c.done && now >= c.endAt) {
+      c.done = true; changed = true;
+      log('countdown', (c.label || 'countdown') + ' finished');
+      if (mode() === 'day') {
+        Sound.timesUp(); confetti();
+        say('Time is up!' + (c.label ? ' ' + c.label + '!' : ''));
+        UI.overlay = { type: 'celebrate', title: c.label || 'Time is up!', text: 'Countdown done!' };
+        setTimeout(function () { if (UI.overlay && UI.overlay.type === 'celebrate') { UI.overlay = null; render(); } }, 8000);
+      }
+    }
+  });
+  var keep = S.countdowns.filter(function (c) {
+    if (c.kind === 'minutes') return !(c.done && now - c.endAt > 30 * 60000);
+    return c.date >= todayK;
+  });
+  if (keep.length !== S.countdowns.length) { S.countdowns = keep; changed = true; }
+  if (changed) { save(); render(); }
+}
+
+function renderNewCountdown() {
+  var D = UI.cdDraft, target = addDays(new Date(), D.days);
+  var h = '<div class="sheet cdnew"><div class="sheet-head"><h2>New countdown</h2><button class="x" data-action="close">Cancel</button></div>' +
+    '<h3>Pick a picture</h3><div class="pickgrid">' + CD_ICONS.map(function (n) {
+      return '<button class="' + (D.icon === n ? 'on' : '') + '" data-action="cd-icon" data-n="' + n + '">' + icon(n) + '</button>';
+    }).join('') + '</div>' +
+    '<h3>Name it</h3><input id="cdname" class="cdname" maxlength="30" autocomplete="off" placeholder="Like: Grandma comes" value="' + esc(D.label) + '">' +
+    '<h3>How long?</h3><div class="seg"><button class="' + (D.kind === 'days' ? 'on' : '') + '" data-action="cd-kind" data-k="days">' + icon('moon') + 'Sleeps</button>' +
+    '<button class="' + (D.kind === 'minutes' ? 'on' : '') + '" data-action="cd-kind" data-k="minutes">' + icon('timer') + 'Minutes</button></div>';
+  if (D.kind === 'days') {
+    h += '<div class="stepper"><button data-action="cd-step" data-d="-1">' + icon('minus') + '</button><b>' + D.days + '</b><span>' + (D.days === 1 ? 'sleep' : 'sleeps') + '</span>' +
+      '<button data-action="cd-step" data-d="1">' + icon('plus') + '</button><button class="sm" data-action="cd-step" data-d="7">+7</button></div>' +
+      '<p class="when">That is ' + esc(target.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })) + '</p>';
+  } else {
+    h += '<div class="stepper"><button data-action="cd-step" data-d="-5">' + icon('minus') + '</button><b>' + D.minutes + '</b><span>' + (D.minutes === 1 ? 'minute' : 'minutes') + '</span>' +
+      '<button data-action="cd-step" data-d="5">' + icon('plus') + '</button></div><div class="chips">' + [5, 10, 15, 30, 60].map(function (m) {
+        return '<button class="' + (D.minutes === m ? 'on' : '') + '" data-action="cd-set" data-v="' + m + '">' + m + '</button>';
+      }).join('') + '</div>';
+  }
+  return h + '<button class="go" data-action="cd-save">Start countdown!</button></div>';
 }
 
 function versionTag() { return '<span class="ver">' + VERSION + '</span>'; }
-
-// Today's events and upcoming countdowns, along the bottom of the day screen.
-function todayStrip() {
-  var d = new Date(), m = nowMin(d);
-  var evs = eventsToday(d), cds = countdowns(d);
-  if (!evs.length && !cds.length) return '';
-  var h = '<footer class="today">';
-  if (evs.length) h += '<span class="tlabel">Today</span>';
-  evs.forEach(function (e) {
-    var past = e.time && toMin(e.time) + 60 < m;
-    h += '<span class="chip' + (past ? ' past' : '') + '">' + icon(e.icon) + '<b>' + esc(e.label) + '</b>' +
-      (e.time ? '<small>' + fmtHM(e.time) + '</small>' : '') + '</span>';
-  });
-  cds.forEach(function (x) {
-    h += '<span class="chip count">' + icon(x.ev.icon) + '<b>' + x.n + '</b><small>' + (x.n === 1 ? 'sleep' : 'sleeps') +
-      ' until ' + esc(x.ev.label) + '</small></span>';
-  });
-  return h + '</footer>';
-}
 
 function renderNight() {
   var peek = Date.now() < UI.peekUntil;
@@ -490,6 +662,7 @@ function renderOverlay() {
   if (o === 'rewards') h = renderRewards();
   else if (o === 'timer') h = renderTimer();
   else if (o === 'pin') h = renderPin();
+  else if (o === 'cdnew') h = renderNewCountdown();
   else if (o && o.type === 'celebrate') h = renderCelebrate(o);
   $overlay.innerHTML = h;
   $overlay.className = h ? 'show' + ((o === 'timer' || (o && o.type === 'celebrate')) ? ' dark' : '') : '';
@@ -629,6 +802,59 @@ function requestPin(then) {
 }
 
 var ACTIONS = {
+  page: function (el) {
+    UI.page = el.getAttribute('data-page');
+    if (UI.page === 'routines') UI.scrollToNow = true;
+    if (UI.page === 'calendar') { UI.calMonth = null; UI.calSel = null; }
+    render();
+  },
+  'cal-day': function (el) {
+    UI.calSel = el.getAttribute('data-k');
+    var d = parseDateKey(UI.calSel);
+    UI.calMonth = dateKey(new Date(d.getFullYear(), d.getMonth(), 1));
+    render();
+  },
+  'cal-move': function (el) {
+    var t = new Date(), base = UI.calMonth ? parseDateKey(UI.calMonth) : new Date(t.getFullYear(), t.getMonth(), 1);
+    UI.calMonth = dateKey(new Date(base.getFullYear(), base.getMonth() + (+el.getAttribute('data-d')), 1));
+    render();
+  },
+  'cal-today': function () { UI.calMonth = null; UI.calSel = null; render(); },
+  'cd-new': function () {
+    UI.cdDraft = { icon: 'star', label: '', kind: 'days', days: 1, minutes: 10 };
+    UI.overlay = 'cdnew'; render();
+  },
+  'cd-icon': function (el) { UI.cdDraft.icon = el.getAttribute('data-n'); render(); },
+  'cd-kind': function (el) { UI.cdDraft.kind = el.getAttribute('data-k'); render(); },
+  'cd-step': function (el) {
+    var D = UI.cdDraft, d = +el.getAttribute('data-d');
+    if (D.kind === 'days') D.days = Math.max(1, Math.min(365, D.days + d));
+    else D.minutes = Math.max(1, Math.min(240, (D.minutes === 1 && d > 0 ? 0 : D.minutes) + d));
+    render();
+  },
+  'cd-set': function (el) { UI.cdDraft.minutes = +el.getAttribute('data-v'); render(); },
+  'cd-save': function () {
+    var D = UI.cdDraft, nameEl = document.getElementById('cdname');
+    var label = (nameEl ? nameEl.value : D.label).trim(), now = Date.now();
+    var c = { id: uid(), icon: D.icon, label: label, kind: D.kind, created: now };
+    if (D.kind === 'days') c.date = dateKey(addDays(new Date(), D.days));
+    else { c.startAt = now; c.endAt = now + D.minutes * 60000; }
+    S.countdowns = (S.countdowns || []).concat([c]);
+    save();
+    var amount = D.kind === 'days' ? sleepsText(D.days) : D.minutes + (D.minutes === 1 ? ' minute' : ' minutes');
+    log('countdown', 'made "' + (label || 'countdown') + '": ' + amount);
+    Sound.ding();
+    say(D.kind === 'days' ? amount + (label ? ' until ' + label : ' to go') + '!' : amount + (label ? ' until ' + label : '') + '. Starting now!');
+    UI.overlay = null; UI.cdDraft = null; UI.page = 'countdowns';
+    render();
+  },
+  'cd-del': function (el) {
+    var id = el.getAttribute('data-id');
+    var c = (S.countdowns || []).filter(function (x) { return x.id === id; })[0];
+    if (!c || !confirm('Remove the "' + (c.label || 'countdown') + '" countdown?')) return;
+    S.countdowns = S.countdowns.filter(function (x) { return x.id !== id; });
+    save(); log('countdown', 'removed "' + (c.label || 'countdown') + '"'); render();
+  },
   pick: function (el) {
     var id = el.getAttribute('data-rid');
     var act = activeRoutine();
@@ -841,6 +1067,13 @@ function pEvents() {
       '<button class="pill danger" data-action="p-del-event" data-i="' + i + '">Remove</button></div>' +
       (e.repeat === 'weekly' ? dayChips('p-ev-day', e.days || [], ' data-i="' + i + '"') : '') + '</section>';
   });
+  var own = S.countdowns || [];
+  if (own.length) {
+    h += '<section class="box"><h3>Countdowns ' + esc(S.childName || 'he') + ' made</h3><ul class="devices">' + own.map(function (c) {
+      var when = c.kind === 'days' ? fmtDate(c.date) : (c.done ? 'finished' : 'ends ' + fmtClock(new Date(c.endAt)).hm + ' ' + fmtClock(new Date(c.endAt)).ap);
+      return '<li><b>' + esc(c.label || 'Countdown') + '</b>, ' + esc(when) + ' <button class="danger" data-action="p-del-cd" data-id="' + c.id + '">Remove</button></li>';
+    }).join('') + '</ul></section>';
+  }
   return h + '<div class="row wrap"><button class="pill" data-action="p-add-event" data-kind="once">Add event</button>' +
     '<button class="pill" data-action="p-add-event" data-kind="weekly">Add weekly activity</button>' +
     '<button class="pill" data-action="p-add-event" data-kind="birthday">Add birthday</button></div>';
@@ -1077,6 +1310,10 @@ var PARENT_ACTIONS = {
     if (i >= 0) e.days.splice(i, 1); else e.days.push(d);
     save(); render();
   },
+  'p-del-cd': function (el) {
+    var id = el.getAttribute('data-id');
+    S.countdowns = (S.countdowns || []).filter(function (c) { return c.id !== id; }); save(); render();
+  },
   'p-add-reward': function () { S.rewards.push({ id: uid(), label: 'New reward', icon: 'gift', cost: 10 }); save(); render(); },
   'p-del-reward': function (el) { S.rewards.splice(+el.getAttribute('data-i'), 1); save(); render(); },
   'p-stars': function (el) { S.stars = Math.max(0, S.stars + (+el.getAttribute('data-d'))); save(); render(); },
@@ -1127,12 +1364,17 @@ document.addEventListener('click', function (e) {
   if (fn) { e.preventDefault(); e.stopPropagation(); fn(el); }
 });
 
+document.addEventListener('input', function (e) {
+  if (e.target.id === 'cdname' && UI.cdDraft) UI.cdDraft.label = e.target.value;
+});
+
 document.addEventListener('change', function (e) {
   if (e.target.hasAttribute && e.target.hasAttribute('data-bind')) onParentChange(e.target);
 });
 
 // Every tap is a chance to unlock sound, speech and the wake lock.
 document.addEventListener('pointerdown', function () {
+  UI.lastTouch = Date.now();
   if (!Sound.running()) Sound.unlock().then(function (ok) { if (ok) log('audio', 'unlocked by tap'); });
   unlockSpeech();
   keepAwake();
@@ -1211,10 +1453,12 @@ function tick() {
     if (aid !== UI.lastActiveId) {
       if (UI.lastActiveId !== undefined && act) {
         UI.selected = null;
+        if (!UI.overlay) UI.page = 'routines';
         if (!UI.overlay) say('Time for your ' + act.name.toLowerCase() + ' routine' + greetingName() + '!');
         log('routine', act.name + ' started');
       }
       UI.lastActiveId = aid;
+      UI.scrollToNow = true;
       render();
       return;
     }
@@ -1230,6 +1474,12 @@ function tick() {
     }
   }
   if (m === 'day') eventReminders();
+  checkCountdowns();
+  updateCountdowns();
+  // Wander back to the routines page after 3 minutes without a touch.
+  if (m === 'day' && UI.page !== 'routines' && !UI.overlay && Date.now() - UI.lastTouch > 180000) {
+    UI.page = 'routines'; UI.scrollToNow = true; render();
+  }
   if (newDay) render();
   updateClocks();
   updateTimer();
