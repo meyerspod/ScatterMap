@@ -13,6 +13,7 @@ It is a plain web page with no build step and no server. All data stays on the i
 - **Wake-up:** at wake time the screen turns green ("You can get up now"), sleep sounds fade out, and an alarm plays that gets louder over a minute.
 - **School days and weekends:** each routine can be set to every day, school days or no-school days, and school days and no-school days each get their own wake-up and lights-out times. Lights out follows the next day, so Friday night uses the weekend time. Add breaks (winter break, summer) and flip any single day for snow days or sick days.
 - **Events and countdowns:** today's events show along the bottom of the screen ("Soccer 4:00 PM") with a spoken reminder beforehand. Countdowns show "5 sleeps until My birthday", on the day screen and when he taps the screen at night. Events can happen once, every week or every year.
+- **Phone sync:** change settings, check off tasks, give rewards and see the iPad's activity log from your phone. Uses Firebase (free) once it is set up, see below.
 - **Grown-up settings:** hold the top-left corner of the screen for 3 seconds, then enter the code (starts as **1234**, change it under General).
 
 ## Files
@@ -25,6 +26,11 @@ It is a plain web page with no build step and no server. All data stays on the i
 | `js/sound.js` | Sleep sounds, alarm and chimes (generated in code, no audio files) |
 | `js/icons.js` | The picture icons |
 | `sw.js` | Keeps a copy on the iPad so it opens without Wi-Fi |
+| `js/sync.js` | Phone sync through Firebase |
+| `js/firebase-config.js` | Your Firebase project's web config (empty until set up) |
+| `js/vendor/firebase.js` | The Firebase library, bundled (generated, do not edit) |
+| `firestore.rules` | Security rules: only paired devices can read or change your data |
+| `tools/` | Rebuilds the Firebase bundle and runs the sync tests locally |
 
 To try it on a computer: run `python3 -m http.server` in this folder and open http://localhost:8000.
 
@@ -56,6 +62,36 @@ Each step answers one open question. Do them in order.
 - `alarm playing` at wake time. Good.
 - `ALARM COULD NOT PLAY` in red. Sound was lost overnight.
 - `app loaded` in the middle of the night. Safari reloaded the page, which also means sound was lost until the next tap.
+
+## Phone sync setup (one time)
+
+Everything stays on the iPad until this is done. It takes about 10 minutes, on the free Firebase plan.
+
+1. Go to https://console.firebase.google.com, sign in with your Google account, and **Create a project** (any name, like "buddy"). You can turn Google Analytics off.
+2. **Build > Authentication > Get started > Sign-in method:** turn on **Anonymous** and save.
+3. **Build > Firestore Database > Create database.** Pick a location near you and **production mode**.
+4. In Firestore, open the **Rules** tab, replace everything with the contents of `firestore.rules` from this repo, and **Publish**.
+5. **Project settings** (gear icon) > **Your apps** > the web icon `</>`. Give it a nickname, skip Hosting, and register it. Copy the `firebaseConfig` block it shows into `js/firebase-config.js` in place of `null` (or send it to Claude to do).
+6. **Authentication > Settings > Authorized domains:** add `meyerspod.github.io`.
+
+Then pair:
+
+1. On the iPad: settings > **General** > **Turn on sync**, then **Pair a phone**. A 6-letter code appears for 15 minutes.
+2. On your phone, open the app address with `?phone` on the end (for example `https://meyerspod.github.io/iPad-Hack/?phone`), Add to Home Screen, and type the code.
+
+The phone opens straight to the grown-up screens and never plays sounds or alarms. Settings changes go both ways within a few seconds. Stars add up correctly even if both devices change them at the same moment. To unpair a lost phone, remove it under General on the iPad.
+
+What is stored in Firebase: his name, routines, rewards, schedule, events, stars, today's checkmarks, the grown-up code, and the iPad's last 40 log lines. Nothing else, and only paired devices can read it.
+
+### Testing sync locally
+
+```bash
+cd tools && npm install
+npm run emulators          # local Firebase, in one terminal
+npm run test:rules         # security rule checks, in another
+```
+
+Then open `http://127.0.0.1:8000/?emulator` (iPad) and `http://127.0.0.1:8000/?emulator&phone` (phone) with the app served from the repo root.
 
 ## Locking it down (after testing)
 

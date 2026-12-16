@@ -1,7 +1,7 @@
 // Keeps a copy of the app on the device so it still opens if the Wi-Fi drops.
 // Network first: when online you always get the newest version.
-var CACHE = 'buddy-v2';
-var FILES = ['./', 'index.html', 'css/app.css', 'js/icons.js', 'js/sound.js', 'js/app.js', 'manifest.webmanifest', 'img/icon-180.png', 'img/icon-512.png'];
+var CACHE = 'buddy-v3';
+var FILES = ['./', 'index.html', 'css/app.css', 'js/icons.js', 'js/sound.js', 'js/app.js', 'js/sync.js', 'js/firebase-config.js', 'js/vendor/firebase.js', 'manifest.webmanifest', 'img/icon-180.png', 'img/icon-512.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));

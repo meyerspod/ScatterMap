@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.2.0';
+var VERSION = '0.3.0';
 var SCHEMA = 2;
 var STORE_KEY = 'buddy.v1';
 
@@ -121,9 +121,33 @@ function migrate(saved) {
 
 var S = load();
 
+// This device is either the kid's screen (the iPad) or a grown-up's phone.
+// Opening the page with ?phone makes it a phone; ?ipad makes it the kid's screen again.
+var DEVICE = (function () {
+  var key = 'buddy.sync', sync = {};
+  try { sync = JSON.parse(localStorage.getItem(key)) || {}; } catch (e) {}
+  var q = new URLSearchParams(location.search);
+  if (q.has('phone') && sync.role !== 'parent') { sync.role = 'parent'; localStorage.setItem(key, JSON.stringify(sync)); }
+  if (q.has('ipad') && sync.role === 'parent') { sync.role = 'kid'; localStorage.setItem(key, JSON.stringify(sync)); }
+  return sync.role === 'parent' ? 'phone' : 'kid';
+})();
+var IS_PHONE = DEVICE === 'phone';
+
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) {}
+  if (window.BuddySync) window.BuddySync.onLocalSave();
 }
+
+// Redraw, but not while a grown-up is typing in a settings field.
+var renderWaiting = false;
+function requestRender() {
+  var a = document.activeElement;
+  if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) { renderWaiting = true; return; }
+  render();
+}
+document.addEventListener('focusout', function () {
+  setTimeout(function () { if (renderWaiting) { renderWaiting = false; requestRender(); } }, 50);
+});
 
 function log(kind, msg) {
   S.log.unshift({ t: Date.now(), k: kind, m: msg });
@@ -242,7 +266,7 @@ function doneCount(r) { return r.tasks.filter(function (t) { return isDone(r.id,
 function ensureToday() {
   var k = dateKey();
   if (S.day.date !== k) {
-    S.day = { date: k, done: {} };
+    S.day = { date: k, done: {}, at: 0 };
     save();
     return true;
   }
@@ -282,6 +306,7 @@ function unlockSpeech() {
 
 var wakeLock = null, lastWakeErr = '';
 function keepAwake() {
+  if (IS_PHONE) return;
   if (!('wakeLock' in navigator) || wakeLock || document.visibilityState !== 'visible') return;
   navigator.wakeLock.request('screen').then(function (wl) {
     wakeLock = wl; lastWakeErr = '';
@@ -297,7 +322,7 @@ function keepAwake() {
 
 var UI = {
   lastMode: null, lastActiveId: undefined, selected: null,
-  overlay: null, timer: null, parentTab: 'routines',
+  overlay: IS_PHONE ? 'parent' : null, timer: null, parentTab: 'today',
   pin: '', pinThen: null, pinError: false,
   peekUntil: 0, spoken: {}
 };
@@ -305,7 +330,7 @@ var UI = {
 function mode(d) {
   d = d || new Date();
   var t = d.getTime();
-  if (UI.overlay === 'parent') return 'parent';
+  if (IS_PHONE || UI.overlay === 'parent') return 'parent';
   if (S.test) return t < S.test.wakeAt ? 'night' : 'wake';
   // Assumes lights out is after noon and wake-up is before noon.
   var m = nowMin(d);
@@ -565,8 +590,10 @@ function setDone(rid, tid, done) {
     delete S.day.done[rid][tid];
     S.stars = Math.max(0, S.stars - (+t.stars || 0));
   }
+  S.day.at = Date.now();
+  if (UI.overlay === 'parent') log('parent', (done ? 'checked ' : 'unchecked ') + t.label);
   save();
-  if (!done) { render(); return; }
+  if (!done || UI.overlay === 'parent') { render(); return; }
   if (doneCount(r) === r.tasks.length) {
     Sound.fanfare(); confetti();
     say('Amazing! You finished your ' + r.name.toLowerCase() + ' routine!');
@@ -695,13 +722,18 @@ function iconSel(path, val) {
 }
 
 function renderParent() {
-  var tabs = [['routines', 'Routines'], ['schedule', 'School days'], ['events', 'Events'], ['sleep', 'Sleep & alarm'],
-    ['rewards', 'Rewards'], ['general', 'General'], ['test', 'Test & log']];
-  var h = '<div class="parent"><header><h1>Grown-up settings</h1><button class="pill main" data-action="p-exit">Done</button></header>' +
+  var Sy = window.BuddySync;
+  if (IS_PHONE && !(Sy && Sy.hid)) return renderPairPhone();
+  var tabs = [['today', 'Today'], ['routines', 'Routines'], ['schedule', 'School days'], ['events', 'Events'], ['sleep', 'Sleep & alarm'],
+    ['rewards', 'Rewards'], ['general', 'General']];
+  if (!IS_PHONE) tabs.push(['test', 'Test & log']);
+  if (!tabs.some(function (t) { return t[0] === UI.parentTab; })) UI.parentTab = 'today';
+  var h = '<div class="parent' + (IS_PHONE ? ' phone' : '') + '"><header><h1>' + (IS_PHONE ? 'Buddy' : 'Grown-up settings') + '</h1>' +
+    syncBadge() + (IS_PHONE ? '' : '<button class="pill main" data-action="p-exit">Done</button>') + '</header>' +
     '<nav class="ptabs">' + tabs.map(function (t) {
       return '<button class="' + (UI.parentTab === t[0] ? 'on' : '') + '" data-action="p-tab" data-tab="' + t[0] + '">' + t[1] + '</button>';
     }).join('') + '</nav><div class="pbody">';
-  h += ({ routines: pRoutines, schedule: pSchedule, events: pEvents, sleep: pSleep, rewards: pRewards, general: pGeneral, test: pTest })[UI.parentTab]();
+  h += ({ today: pToday, routines: pRoutines, schedule: pSchedule, events: pEvents, sleep: pSleep, rewards: pRewards, general: pGeneral, test: pTest })[UI.parentTab]();
   return h + '</div></div>';
 }
 
@@ -721,8 +753,8 @@ function pRoutines() {
     r.tasks.forEach(function (t, ti) {
       var tb = base + '.tasks.' + ti;
       h += '<tr><td>' + iconSel(tb + '.icon', t.icon) + '</td><td>' + inp(tb + '.label', t.label) + '</td>' +
-        '<td>' + inp(tb + '.stars', t.stars, 'num', 'min="0" max="10" class="n"') + '</td>' +
-        '<td>' + inp(tb + '.minutes', t.minutes, 'num', 'min="0" max="60" class="n"') + '</td>' +
+        '<td data-l="Stars">' + inp(tb + '.stars', t.stars, 'num', 'min="0" max="10" class="n"') + '</td>' +
+        '<td data-l="Timer (min)">' + inp(tb + '.minutes', t.minutes, 'num', 'min="0" max="60" class="n"') + '</td>' +
         '<td class="btns"><button data-action="p-move" data-ri="' + ri + '" data-ti="' + ti + '" data-d="-1">Up</button>' +
         '<button data-action="p-move" data-ri="' + ri + '" data-ti="' + ti + '" data-d="1">Down</button>' +
         '<button class="danger" data-action="p-del-task" data-ri="' + ri + '" data-ti="' + ti + '">Remove</button></td></tr>';
@@ -781,7 +813,7 @@ function pSchedule() {
     '<section class="box"><h3>Breaks and holidays</h3><table class="tasks"><tr><th>Name</th><th>First day off</th><th>Last day off</th><th></th></tr>';
   S.schedule.breaks.forEach(function (b, i) {
     var base = 'schedule.breaks.' + i;
-    h += '<tr><td>' + inp(base + '.label', b.label) + '</td><td>' + inp(base + '.from', b.from, 'date') + '</td><td>' + inp(base + '.to', b.to, 'date') + '</td>' +
+    h += '<tr><td>' + inp(base + '.label', b.label) + '</td><td data-l="First day off">' + inp(base + '.from', b.from, 'date') + '</td><td data-l="Last day off">' + inp(base + '.to', b.to, 'date') + '</td>' +
       '<td class="btns"><button class="danger" data-action="p-del-break" data-i="' + i + '">Remove</button></td></tr>';
   });
   return h + '</table><button class="pill" data-action="p-add-break">Add break</button></section>';
@@ -817,15 +849,95 @@ function pRewards() {
   S.rewards.forEach(function (r, i) {
     var b = 'rewards.' + i;
     h += '<tr><td>' + iconSel(b + '.icon', r.icon) + '</td><td>' + inp(b + '.label', r.label) + '</td>' +
-      '<td>' + inp(b + '.cost', r.cost, 'num', 'min="1" class="n"') + '</td>' +
-      '<td class="btns"><button class="danger" data-action="p-del-reward" data-i="' + i + '">Remove</button></td></tr>';
+      '<td data-l="Cost (stars)">' + inp(b + '.cost', r.cost, 'num', 'min="1" class="n"') + '</td>' +
+      '<td class="btns">' + (S.stars >= r.cost ? '<button class="give" data-action="p-redeem" data-i="' + i + '">Give it</button>' : '') +
+      '<button class="danger" data-action="p-del-reward" data-i="' + i + '">Remove</button></td></tr>';
   });
   return h + '</table><button class="pill" data-action="p-add-reward">Add reward</button></section>';
 }
 
+function syncBadge() {
+  var Sy = window.BuddySync;
+  if (!Sy || !Sy.hid) return '<span class="sync"></span>';
+  var label = { connected: 'Synced', offline: 'Offline', connecting: 'Connecting', error: 'Sync problem' }[Sy.status] || Sy.status;
+  return '<span class="sync ' + esc(Sy.status) + '">' + esc(label) + '</span>';
+}
+
+function renderPairPhone() {
+  var Sy = window.BuddySync;
+  var h = '<div class="parent phone pairing"><h1>Connect to Buddy</h1>';
+  if (!Sy) h += '<p class="note">Loading...</p>';
+  else if (!Sy.available) h += '<p class="note">Sync is not set up yet. Firebase needs to be added first (see the README).</p>';
+  else {
+    h += '<ol class="steps"><li>On the iPad, hold the top-left corner for 3 seconds and enter the grown-up code.</li>' +
+      '<li>Go to <b>General</b> and press <b>Pair a phone</b>.</li><li>Type the code it shows here.</li></ol>' +
+      '<input id="paircode" class="paircode" maxlength="7" autocapitalize="characters" autocomplete="off" placeholder="code">' +
+      '<button class="pill main" data-action="p-sync-join">Connect</button>' +
+      (Sy.error ? '<p class="err">' + esc(Sy.error) + '</p>' : '');
+  }
+  return h + '<p class="note small">Not a phone? <a href="?ipad">Use this as the kid\'s screen</a>.</p></div>';
+}
+
+function pToday() {
+  var now = new Date();
+  var h = '<section class="box today-sum"><div class="row wrap"><span class="daytype ' + dayType(now) + '">' + esc(dayTypeLabel(now)) + '</span>' +
+    '<span class="starsum">' + icon('star', 'fill') + ' <b>' + S.stars + '</b> stars</span></div>' +
+    '<p class="note">Tonight: lights out at <b>' + fmtHM(bedHM(now)) + '</b>, wake at <b>' + fmtHM(wakeHM(addDays(now, 1))) + '</b>.</p>';
+  var evs = eventsToday(now), cds = countdowns(now);
+  if (evs.length) h += '<p class="note">Today: ' + evs.map(function (e) { return esc(e.label) + (e.time ? ' at ' + fmtHM(e.time) : ''); }).join(', ') + '</p>';
+  if (cds.length) h += '<p class="note">' + cds.map(function (x) { return sleepsText(x.n) + ' until ' + esc(x.ev.label); }).join(' &middot; ') + '</p>';
+  h += '</section>';
+  routinesFor(now).forEach(function (r) {
+    var dc = doneCount(r);
+    h += '<section class="box" style="--c:' + r.color + '"><h3>' + esc(r.name) + ' <small>' + fmtHM(r.start) + ' to ' + fmtHM(r.end) + ', ' + dc + ' of ' + r.tasks.length + ' done</small></h3><div class="checks">';
+    r.tasks.forEach(function (t) {
+      var d = isDone(r.id, t.id);
+      h += '<button class="check' + (d ? ' on' : '') + '" data-action="toggle" data-rid="' + r.id + '" data-tid="' + t.id + '">' +
+        icon(d ? 'check' : t.icon) + '<span>' + esc(t.label) + '</span></button>';
+    });
+    h += '</div></section>';
+  });
+  var Sy = window.BuddySync;
+  var entries = IS_PHONE ? (Sy ? Sy.remoteLog : []) : S.log;
+  h += '<section class="box"><h3>Recent activity' + (IS_PHONE ? ' on the iPad' : '') + '</h3><ol class="log">';
+  (entries || []).slice(0, 25).forEach(function (e) {
+    h += '<li class="' + (/COULD NOT|failed/.test(e.m) ? 'bad' : '') + '"><time>' + fmtStamp(e.t) + '</time><b>' + esc(e.k) + '</b> ' + esc(e.m) + '</li>';
+  });
+  return h + '</ol>' + (IS_PHONE ? '<p class="note">The iPad sends its activity every 15 seconds or so.</p>' : '') + '</section>';
+}
+
+function pSync() {
+  var Sy = window.BuddySync;
+  var h = '<section class="box"><h3>Phone sync</h3>';
+  if (!Sy) return h + '<p class="note">Loading...</p></section>';
+  if (!Sy.available) return h + '<p class="note">Not set up yet. Firebase needs to be added first (see the README).</p></section>';
+  if (!Sy.hid) {
+    return h + '<p class="note">Turn this on to change settings and check his day from your phone.</p>' +
+      '<button class="pill main" data-action="p-sync-start">Turn on sync</button>' +
+      (Sy.error ? '<p class="err">' + esc(Sy.error) + '</p>' : '') + '</section>';
+  }
+  h += '<p>' + syncBadge() + (Sy.error ? ' <span class="err">' + esc(Sy.error) + '</span>' : '') + '</p>';
+  if (Sy.pairCode) {
+    var left = Math.max(0, Math.round((Sy.pairExpires - Date.now()) / 60000));
+    h += '<div class="pairbox"><p>On your phone, open <b>' + esc(location.host + location.pathname) + '?phone</b> and type:</p>' +
+      '<div class="bigcode">' + esc(Sy.pairCode) + '</div><p class="note">Works for about ' + left + ' more minutes.</p></div>';
+  } else {
+    h += '<button class="pill main" data-action="p-sync-code">Pair a ' + (IS_PHONE ? 'device' : 'phone') + '</button>';
+  }
+  h += '<h3>Connected devices</h3><ul class="devices">';
+  Object.keys(Sy.members || {}).forEach(function (id) {
+    var m = Sy.members[id];
+    var me = window.BuddySyncUid === id;
+    h += '<li><b>' + esc(m.name || 'Device') + '</b> ' + (m.role === 'parent' ? 'grown-up' : 'kid screen') +
+      (m.added ? ', added ' + new Date(m.added).toLocaleDateString() : '') +
+      (me ? ' (this one)' : ' <button class="danger" data-action="p-sync-remove" data-uid="' + esc(id) + '">Remove</button>') + '</li>';
+  });
+  return h + '</ul><button class="pill danger" data-action="p-sync-off">Turn off sync on this ' + (IS_PHONE ? 'phone' : 'iPad') + '</button></section>';
+}
+
 function pGeneral() {
   var voices = ('speechSynthesis' in window) ? speechSynthesis.getVoices().filter(function (v) { return /^en/i.test(v.lang); }) : [];
-  return '<section class="box"><div class="row wrap">' +
+  return pSync() + '<section class="box"><div class="row wrap">' +
     parentField('Child\'s name', inp('childName', S.childName)) +
     parentField('Grown-up code (4 digits)', inp('pin', S.pin, 'text', 'inputmode="numeric" maxlength="4" pattern="[0-9]*" class="n"')) +
     '</div></section><section class="box"><h3>Voice</h3><div class="row wrap">' +
@@ -836,7 +948,7 @@ function pGeneral() {
     '<textarea id="backup" rows="5">' + esc(JSON.stringify(Object.assign({}, S, { log: [] }))) + '</textarea>' +
     '<button class="pill" data-action="p-restore">Restore from text</button>' +
     '<button class="pill danger" data-action="p-reset">Reset everything</button></section>' +
-    '<p class="note">Buddy ' + VERSION + '. To open these settings, press and hold the top-left corner of the screen for 3 seconds.</p>';
+    '<p class="note">Buddy ' + VERSION + '.' + (IS_PHONE ? '' : ' To open these settings, press and hold the top-left corner of the screen for 3 seconds.') + '</p>';
 }
 
 function pTest() {
@@ -876,6 +988,27 @@ function onParentChange(el) {
 
 var lastPreview = null;
 var PARENT_ACTIONS = {
+  'p-sync-start': function () { window.BuddySync.startHousehold().then(function () { render(); }, function () { render(); }); render(); },
+  'p-sync-code': function () { window.BuddySync.makePairCode().then(render, render); },
+  'p-sync-join': function () {
+    var code = document.getElementById('paircode').value;
+    window.BuddySync.join(code).then(function () { UI.parentTab = 'today'; render(); }, function () { render(); });
+  },
+  'p-sync-off': function () {
+    if (!confirm('Turn off sync on this device? Its settings stay as they are.')) return;
+    window.BuddySync.disconnect().then(render);
+  },
+  'p-sync-remove': function (el) {
+    if (!confirm('Remove that device? It will stop syncing.')) return;
+    window.BuddySync.removeMember(el.getAttribute('data-uid')).then(render, render);
+  },
+  'p-redeem': function (el) {
+    var r = S.rewards[+el.getAttribute('data-i')];
+    if (S.stars < r.cost || !confirm('Give "' + r.label + '" for ' + r.cost + ' stars?')) return;
+    S.stars -= r.cost; save();
+    log('reward', 'redeemed "' + r.label + '" for ' + r.cost + ' stars');
+    render();
+  },
   'p-exit': function () { UI.overlay = null; UI.selected = null; log('parent', 'closed settings'); render(); },
   'p-tab': function (el) { UI.parentTab = el.getAttribute('data-tab'); render(); },
   'p-add-task': function (el) {
@@ -976,7 +1109,7 @@ var PARENT_ACTIONS = {
   }
 };
 
-function openParent() { UI.overlay = 'parent'; UI.parentTab = UI.parentTab || 'routines'; log('parent', 'opened settings'); render(); }
+function openParent() { UI.overlay = 'parent'; UI.parentTab = UI.parentTab || 'today'; log('parent', 'opened settings'); render(); }
 
 // ---------- events ----------
 

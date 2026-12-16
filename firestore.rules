@@ -1,0 +1,56 @@
+rules_version = '2';
+
+// Buddy sync rules.
+// Each family is one document in /households. Only devices listed in its
+// `members` map can read or change it. A new device joins by typing a short
+// pairing code that a member device shows, which expires after 15 minutes.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMemberOf(hid) {
+      return signedIn() &&
+        request.auth.uid in get(/databases/$(database)/documents/households/$(hid)).data.members;
+    }
+
+    match /households/{hid} {
+      function isMember() {
+        return signedIn() && request.auth.uid in resource.data.members;
+      }
+
+      // A new device may add only itself, only with the current code, before it expires.
+      function isJoining() {
+        return signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'joinCode'])
+          && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])
+          && request.auth.uid in request.resource.data.members
+          && resource.data.get('pairCode', '') != ''
+          && request.resource.data.joinCode == resource.data.pairCode
+          && request.time < resource.data.pairExpires;
+      }
+
+      allow get: if isMember();
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.members.keys().hasOnly([request.auth.uid])
+        && request.auth.uid in request.resource.data.members;
+      allow update: if isMember() || isJoining();
+      allow delete: if false;
+    }
+
+    // Short-lived lookup from pairing code to household. Can be read only by
+    // exact code (no listing), and only before it expires.
+    match /pairing/{code} {
+      allow get: if signedIn() && request.time < resource.data.expires;
+      allow list: if false;
+      allow create: if request.resource.data.keys().hasOnly(['hid', 'expires'])
+        && isMemberOf(request.resource.data.hid)
+        && request.resource.data.expires < request.time + duration.value(16, 'm');
+      allow delete: if isMemberOf(resource.data.hid);
+      allow update: if false;
+    }
+  }
+}
