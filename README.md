@@ -77,7 +77,7 @@ Everything stays on the iPad until this is done. It takes about 10 minutes, on t
 Then pair:
 
 1. On the iPad: settings > **General** > **Turn on sync**, then **Pair a phone**. A 6-letter code appears for 15 minutes.
-2. On your phone, open the app address with `?phone` on the end (for example `https://meyerspod.github.io/iPad-Hack/?phone`), Add to Home Screen, and type the code.
+2. On your phone, open `https://meyerspod.github.io/iPad-Hack/` and Add to Home Screen. Phone-sized screens open in grown-up mode on their own. Open it from the new icon and type the code there (the icon keeps its own storage, separate from Safari).
 
 The phone opens straight to the grown-up screens and never plays sounds or alarms. Settings changes go both ways within a few seconds. Stars add up correctly even if both devices change them at the same moment. To unpair a lost phone, remove it under General on the iPad.
 

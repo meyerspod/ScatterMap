@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.3.2';
+var VERSION = '0.3.3';
 var SCHEMA = 2;
 var STORE_KEY = 'buddy.v1';
 
@@ -122,14 +122,18 @@ function migrate(saved) {
 var S = load();
 
 // This device is either the kid's screen (the iPad) or a grown-up's phone.
-// Opening the page with ?phone makes it a phone; ?ipad makes it the kid's screen again.
+// Phone-sized screens are grown-up phones automatically. ?phone and ?ipad override.
+// (A Home Screen icon has its own storage, separate from Safari, so the size check matters there.)
 var DEVICE = (function () {
   var key = 'buddy.sync', sync = {};
   try { sync = JSON.parse(localStorage.getItem(key)) || {}; } catch (e) {}
   var q = new URLSearchParams(location.search);
-  if (q.has('phone') && sync.role !== 'parent') { sync.role = 'parent'; localStorage.setItem(key, JSON.stringify(sync)); }
-  if (q.has('ipad') && sync.role === 'parent') { sync.role = 'kid'; localStorage.setItem(key, JSON.stringify(sync)); }
-  return sync.role === 'parent' ? 'phone' : 'kid';
+  var role = sync.role;
+  if (q.has('phone')) role = 'parent';
+  else if (q.has('ipad')) role = 'kid';
+  else if (!role && Math.min(screen.width, screen.height) < 600) role = 'parent';
+  if (role && role !== sync.role) { sync.role = role; localStorage.setItem(key, JSON.stringify(sync)); }
+  return role === 'parent' ? 'phone' : 'kid';
 })();
 var IS_PHONE = DEVICE === 'phone';
 
@@ -871,8 +875,8 @@ function renderPairPhone() {
   if (!Sy) h += '<p class="note">Loading...</p>';
   else if (!Sy.available) h += '<p class="note">Sync is not set up yet. Firebase needs to be added first (see the README).</p>';
   else {
-    h += '<ol class="steps"><li>On the iPad, hold the top-left corner for 3 seconds and enter the grown-up code.</li>' +
-      '<li>Go to <b>General</b> and press <b>Pair a phone</b>.</li><li>Type the code it shows here.</li></ol>' +
+    h += '<ol class="steps"><li>On the iPad, tap the top-left corner 5 times quickly and enter the grown-up code.</li>' +
+      '<li>Go to <b>General</b>. Press <b>Turn on sync</b> if you see it, then <b>Pair a phone</b>.</li><li>Type the code it shows here.</li></ol>' +
       '<input id="paircode" class="paircode" maxlength="7" autocapitalize="characters" autocomplete="off" placeholder="code">' +
       '<button class="pill main" data-action="p-sync-join">Connect</button>' +
       (Sy.error ? '<p class="err">' + esc(Sy.error) + '</p>' : '');
