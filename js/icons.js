@@ -1,0 +1,51 @@
+// Simple line icons, drawn on a 48x48 grid. Each entry is the inner SVG markup.
+// They use currentColor so a card can tint them.
+'use strict';
+
+var ICONS = {
+  sun: '<circle cx="24" cy="24" r="8"/><path d="M24 4v6M24 38v6M4 24h6M38 24h6M9.9 9.9l4.2 4.2M33.9 33.9l4.2 4.2M9.9 38.1l4.2-4.2M33.9 14.1l4.2-4.2"/>',
+  moon: '<path d="M34 31A14 14 0 1 1 19 10a11 11 0 0 0 15 21z"/>',
+  star: '<polygon points="24,8 28.4,18.9 40.2,19.8 31.1,27.3 34,38.8 24,32.5 14,38.8 16.9,27.3 7.8,19.8 19.6,18.9"/>',
+  toothbrush: '<rect x="26" y="10" width="16" height="7" rx="2"/><path d="M29 10V5M33 10V5M37 10V5M30 17L11 40"/>',
+  shirt: '<path d="M17 8L9 13 5 22l7 3 2-4v19h20V21l2 4 7-3-4-9-8-5c-2 4-12 4-14 0z"/>',
+  bed: '<path d="M5 38V12M5 30h38v8M43 30v-5a4 4 0 0 0-4-4H22v9"/><rect x="9" y="22" width="9" height="6" rx="3"/>',
+  book: '<path d="M24 12c-5-4-13-4-18-2v28c5-2 13-2 18 2 5-4 13-4 18-2V10c-5-2-13-2-18 2zM24 12v28"/>',
+  bowl: '<path d="M6 22h36c0 10-8 16-18 16S6 32 6 22zM18 42h12M18 16c0-3 3-3 3-6M27 16c0-3 3-3 3-6"/>',
+  backpack: '<path d="M14 18a10 10 0 0 1 20 0v22a2 2 0 0 1-2 2H16a2 2 0 0 1-2-2zM20 9a4 4 0 0 1 8 0M18 28h12v8H18z"/>',
+  shoes: '<path d="M5 34V24c0-3 3-4 5-2 4 3 8 3 11-1l3-3c4 4 10 8 17 10 2 1 3 3 3 6zM5 34h39v4H5zM23 24l3 3M19 26l3 3"/>',
+  bath: '<path d="M4 24h40v4c0 7-6 12-13 12H17C10 40 4 35 4 28zM12 40l-2 4M36 40l2 4M10 24V11a4 4 0 0 1 8 0"/><circle cx="26" cy="17" r="2"/><circle cx="32" cy="12" r="2.5"/><circle cx="36" cy="19" r="1.5"/>',
+  toys: '<rect x="6" y="26" width="16" height="16" rx="2"/><rect x="26" y="26" width="16" height="16" rx="2"/><rect x="16" y="8" width="16" height="16" rx="2"/>',
+  wash: '<path d="M24 6S12 20 12 29a12 12 0 0 0 24 0C36 20 24 6 24 6z"/>',
+  drink: '<path d="M12 8h24l-3 34H15zM13.5 20h21"/>',
+  pencil: '<path d="M8 40l2-9L32 9l7 7-22 22zM28 13l7 7M10 31l7 7"/>',
+  paw: '<ellipse cx="24" cy="33" rx="9" ry="7"/><circle cx="11" cy="22" r="4"/><circle cx="19" cy="13" r="4"/><circle cx="29" cy="13" r="4"/><circle cx="37" cy="22" r="4"/>',
+  plate: '<circle cx="26" cy="25" r="15"/><circle cx="26" cy="25" r="9"/><path d="M6 8v12M4 8v7a2 2 0 0 0 4 0V8M6 20v20"/>',
+  toilet: '<rect x="10" y="6" width="12" height="14" rx="2"/><path d="M8 22h32c0 8-6 12-12 12l2 8H16l2-8c-6-1-10-6-10-12z"/>',
+  comb: '<ellipse cx="18" cy="18" rx="11" ry="9"/><path d="M26 25l14 15"/><circle cx="14" cy="15" r="1"/><circle cx="20" cy="14" r="1"/><circle cx="16" cy="21" r="1"/><circle cx="22" cy="20" r="1"/>',
+  broom: '<path d="M32 4l-8 20M12 24h20l6 18H6zM14 30l-2 12M22 30v12M30 30l2 12"/>',
+  trophy: '<path d="M16 8h16v10a8 8 0 0 1-16 0zM16 12h-6a5 5 0 0 0 6 8M32 12h6a5 5 0 0 1-6 8M24 26v8M18 34h12v6H18z"/>',
+  gift: '<rect x="8" y="20" width="32" height="22" rx="1"/><rect x="6" y="14" width="36" height="7" rx="1"/><path d="M24 14v28M24 14c-4-8-12-6-8 0M24 14c4-8 12-6 8 0"/>',
+  apple: '<path d="M24 14c-6-5-16-2-15 10 1 12 9 19 15 15 6 4 14-3 15-15 1-12-9-15-15-10zM24 14c0-4 2-7 5-8M27 10c3-3 7-3 9-1-2 3-6 3-9 1z"/>',
+  coat: '<path d="M17 7l-9 5-2 28h7l1-16v18h20V24l1 16h7l-2-28-9-5-7 7zM24 14v28"/>',
+  music: '<path d="M18 36V10l20-4v26"/><circle cx="14" cy="36" r="4"/><circle cx="34" cy="32" r="4"/>',
+  check: '<path d="M10 25l10 10 18-22"/>',
+  timer: '<circle cx="24" cy="27" r="15"/><path d="M24 27v-9M20 6h8M24 6v6"/>',
+  heart: '<path d="M24 40C10 30 6 22 8 16c2-6 10-8 16-1 6-7 14-5 16 1 2 6-2 14-16 24z"/>',
+  bus: '<rect x="8" y="7" width="32" height="29" rx="4"/><path d="M8 24h32M12 11h24v9H12z"/><circle cx="15" cy="39" r="3"/><circle cx="33" cy="39" r="3"/>',
+  gear: '<circle cx="24" cy="24" r="6"/><path d="M24 4v6M24 38v6M4 24h6M38 24h6M9.9 9.9l4.2 4.2M33.9 33.9l4.2 4.2M9.9 38.1l4.2-4.2M33.9 14.1l4.2-4.2"/>'
+};
+
+var ICON_LABELS = {
+  sun: 'Sun', moon: 'Moon', star: 'Star', toothbrush: 'Toothbrush', shirt: 'Shirt / pajamas',
+  bed: 'Bed', book: 'Book', bowl: 'Breakfast bowl', backpack: 'Backpack', shoes: 'Shoes',
+  bath: 'Bath', toys: 'Toys', wash: 'Wash hands', drink: 'Drink water', pencil: 'Homework',
+  paw: 'Pet', plate: 'Meal', toilet: 'Potty', comb: 'Hairbrush', broom: 'Clean up',
+  trophy: 'Trophy', gift: 'Gift', apple: 'Snack', coat: 'Coat', music: 'Music',
+  heart: 'Heart', bus: 'School bus', timer: 'Timer'
+};
+
+function icon(name, cls) {
+  var body = ICONS[name] || ICONS.star;
+  return '<svg class="icon ' + (cls || '') + '" viewBox="0 0 48 48" fill="none" stroke="currentColor" ' +
+    'stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
+}
