@@ -2,7 +2,8 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.1.0';
+var VERSION = '0.2.0';
+var SCHEMA = 2;
 var STORE_KEY = 'buddy.v1';
 
 var DEFAULTS = {
@@ -11,7 +12,7 @@ var DEFAULTS = {
   stars: 0,
   voice: { on: true, voiceURI: '' },
   routines: [
-    { id: 'morning', name: 'Morning', icon: 'sun', color: '#f59e0b', start: '07:00', end: '08:30', tasks: [
+    { id: 'morning', name: 'Morning', when: 'school', icon: 'sun', color: '#f59e0b', start: '07:00', end: '08:30', tasks: [
       { id: 'm1', label: 'Get dressed', icon: 'shirt', stars: 1, minutes: 0 },
       { id: 'm2', label: 'Eat breakfast', icon: 'bowl', stars: 1, minutes: 0 },
       { id: 'm3', label: 'Brush teeth', icon: 'toothbrush', stars: 1, minutes: 2 },
@@ -19,14 +20,20 @@ var DEFAULTS = {
       { id: 'm5', label: 'Shoes on', icon: 'shoes', stars: 1, minutes: 0 },
       { id: 'm6', label: 'Pack backpack', icon: 'backpack', stars: 1, minutes: 0 }
     ] },
-    { id: 'afternoon', name: 'After school', icon: 'backpack', color: '#10b981', start: '15:00', end: '17:30', tasks: [
+    { id: 'weekend', name: 'Morning', when: 'off', icon: 'sun', color: '#f59e0b', start: '08:00', end: '10:00', tasks: [
+      { id: 'w1', label: 'Get dressed', icon: 'shirt', stars: 1, minutes: 0 },
+      { id: 'w2', label: 'Eat breakfast', icon: 'bowl', stars: 1, minutes: 0 },
+      { id: 'w3', label: 'Brush teeth', icon: 'toothbrush', stars: 1, minutes: 2 },
+      { id: 'w4', label: 'Make bed', icon: 'bed', stars: 1, minutes: 0 }
+    ] },
+    { id: 'afternoon', name: 'After school', when: 'school', icon: 'backpack', color: '#10b981', start: '15:00', end: '17:30', tasks: [
       { id: 'a1', label: 'Unpack backpack', icon: 'backpack', stars: 1, minutes: 0 },
       { id: 'a2', label: 'Wash hands', icon: 'wash', stars: 1, minutes: 0 },
       { id: 'a3', label: 'Snack', icon: 'apple', stars: 1, minutes: 0 },
       { id: 'a4', label: 'Reading', icon: 'book', stars: 1, minutes: 15 },
       { id: 'a5', label: 'Clean up toys', icon: 'toys', stars: 1, minutes: 0 }
     ] },
-    { id: 'bedtime', name: 'Bedtime', icon: 'moon', color: '#6366f1', start: '19:00', end: '20:00', tasks: [
+    { id: 'bedtime', name: 'Bedtime', when: 'every', icon: 'moon', color: '#6366f1', start: '19:00', end: '20:00', tasks: [
       { id: 'b1', label: 'Bath', icon: 'bath', stars: 1, minutes: 0 },
       { id: 'b2', label: 'Pajamas on', icon: 'shirt', stars: 1, minutes: 0 },
       { id: 'b3', label: 'Brush teeth', icon: 'toothbrush', stars: 1, minutes: 2 },
@@ -34,8 +41,17 @@ var DEFAULTS = {
       { id: 'b5', label: 'Read a book', icon: 'book', stars: 1, minutes: 15 }
     ] }
   ],
+  // School days by weekday (0 = Sunday). Breaks and one-day changes override it.
+  schedule: {
+    schoolDays: [1, 2, 3, 4, 5],
+    breaks: [],
+    overrides: {}
+  },
+  events: [],
   sleep: {
-    bedtime: '20:00', wake: '07:00', wakeScreenMin: 45,
+    school: { wake: '07:00', bedtime: '20:00' },
+    off: { wake: '08:00', bedtime: '20:30' },
+    wakeScreenMin: 45,
     glow: 25,
     noiseOn: true, noiseType: 'pink', noiseVolume: 0.35,
     alarmOn: true, alarmStyle: 'chime', alarmVolume: 0.7, alarmMaxMin: 15
@@ -46,6 +62,7 @@ var DEFAULTS = {
     { id: 'r3', label: 'Special outing', icon: 'trophy', cost: 30 }
   ],
   // Runtime state that also needs to survive a reload.
+  schema: SCHEMA,
   day: { date: '', done: {} },
   wakeAck: '',
   alarmFiredFor: '',
@@ -69,9 +86,37 @@ function merge(def, saved) {
 function load() {
   try {
     var raw = localStorage.getItem(STORE_KEY);
-    if (raw) return merge(DEFAULTS, JSON.parse(raw));
+    if (raw) return migrate(JSON.parse(raw));
   } catch (e) {}
   return clone(DEFAULTS);
+}
+
+function addMinutesHM(hm, add) {
+  var m = (toMin(hm) + add + 1440) % 1440;
+  return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+}
+
+// Brings data saved by an older version up to date.
+function migrate(saved) {
+  var old = saved.schema || 1;
+  var oldSleep = saved.sleep || {};
+  var out = merge(DEFAULTS, saved);
+  if (old < 2) {
+    if (oldSleep.wake && oldSleep.bedtime) {
+      out.sleep.school = { wake: oldSleep.wake, bedtime: oldSleep.bedtime };
+      out.sleep.off = { wake: addMinutesHM(oldSleep.wake, 60), bedtime: addMinutesHM(oldSleep.bedtime, 30) };
+    }
+    delete out.sleep.wake; delete out.sleep.bedtime;
+    out.routines.forEach(function (r) {
+      if (!r.when) r.when = (r.id === 'morning' || r.id === 'afternoon') ? 'school' : 'every';
+    });
+    if (!out.routines.some(function (r) { return r.id === 'weekend'; })) {
+      var wk = clone(DEFAULTS.routines.filter(function (r) { return r.id === 'weekend'; })[0]);
+      out.routines.splice(1, 0, wk);
+    }
+    out.schema = 2;
+  }
+  return out;
 }
 
 var S = load();
@@ -122,18 +167,75 @@ function fmtStamp(t) {
 function greetingName() { return S.childName ? ', ' + S.childName : ''; }
 
 function findRoutine(id) { return S.routines.filter(function (r) { return r.id === id; })[0]; }
+// ---------- school days, breaks and sleep times ----------
+
+var DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function addDays(d, n) { var x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; }
+function parseDateKey(k) { var p = String(k).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+
+// 'school' or 'off' for a given date.
+function dayType(d) {
+  var k = dateKey(d), sc = S.schedule;
+  if (sc.overrides[k]) return sc.overrides[k];
+  var onBreak = sc.breaks.some(function (b) { return b.from && k >= b.from && k <= (b.to || b.from); });
+  if (onBreak) return 'off';
+  return sc.schoolDays.indexOf(d.getDay()) >= 0 ? 'school' : 'off';
+}
+function dayTypeLabel(d) {
+  if (dayType(d) === 'school') return 'School day';
+  var k = dateKey(d);
+  var br = S.schedule.breaks.filter(function (b) { return b.from && k >= b.from && k <= (b.to || b.from); })[0];
+  if (br && br.label && !S.schedule.overrides[k]) return br.label;
+  return (d.getDay() === 0 || d.getDay() === 6) ? 'Weekend' : 'No school';
+}
+// Wake time for the morning of date d. Lights out for the evening of d depends on tomorrow.
+function wakeHM(d) { return S.sleep[dayType(d)].wake; }
+function bedHM(d) { return S.sleep[dayType(addDays(d, 1))].bedtime; }
+function nextWakeHM(d) {
+  d = d || new Date();
+  return nowMin(d) >= toMin(bedHM(d)) ? wakeHM(addDays(d, 1)) : wakeHM(d);
+}
+
+function routinesFor(d) {
+  var t = dayType(d || new Date());
+  return S.routines.filter(function (r) { return !r.when || r.when === 'every' || r.when === t; });
+}
 function activeRoutine(d) {
   var m = nowMin(d);
-  return S.routines.filter(function (r) { return inWindow(m, r.start, r.end); })[0] || null;
+  return routinesFor(d).filter(function (r) { return inWindow(m, r.start, r.end); })[0] || null;
 }
 function nextRoutine(d) {
-  var m = nowMin(d), best = null, bestGap = 1e9;
-  S.routines.forEach(function (r) {
-    var gap = (toMin(r.start) - m + 1440) % 1440;
-    if (gap < bestGap) { bestGap = gap; best = r; }
-  });
-  return best;
+  var m = nowMin(d);
+  return routinesFor(d).filter(function (r) { return toMin(r.start) > m; })
+    .sort(function (a, b) { return toMin(a.start) - toMin(b.start); })[0] || null;
 }
+
+// ---------- events and countdowns ----------
+
+function occursOn(ev, d) {
+  var k = dateKey(d);
+  if (ev.repeat === 'weekly') return (ev.days || []).indexOf(d.getDay()) >= 0 && (!ev.date || k >= ev.date);
+  if (!ev.date) return false;
+  if (ev.repeat === 'yearly') return ev.date.slice(5) === k.slice(5);
+  return ev.date === k;
+}
+function daysUntil(ev, d) {
+  for (var i = 0; i <= 370; i++) if (occursOn(ev, addDays(d, i))) return i;
+  return -1;
+}
+function eventsToday(d) {
+  d = d || new Date();
+  return S.events.filter(function (e) { return occursOn(e, d); })
+    .sort(function (a, b) { return toMin(a.time || '00:00') - toMin(b.time || '00:00'); });
+}
+function countdowns(d) {
+  d = d || new Date();
+  return S.events.filter(function (e) { return e.countdown; })
+    .map(function (e) { return { ev: e, n: daysUntil(e, d) }; })
+    .filter(function (x) { return x.n > 0 && x.n <= 100; })
+    .sort(function (a, b) { return a.n - b.n; }).slice(0, 3);
+}
+function sleepsText(n) { return n + (n === 1 ? ' sleep' : ' sleeps'); }
 function isDone(rid, tid) { return !!(S.day.done[rid] && S.day.done[rid][tid]); }
 function doneCount(r) { return r.tasks.filter(function (t) { return isDone(r.id, t.id); }).length; }
 
@@ -205,11 +307,11 @@ function mode(d) {
   var t = d.getTime();
   if (UI.overlay === 'parent') return 'parent';
   if (S.test) return t < S.test.wakeAt ? 'night' : 'wake';
+  // Assumes lights out is after noon and wake-up is before noon.
   var m = nowMin(d);
-  if (inWindow(m, S.sleep.bedtime, S.sleep.wake)) return 'night';
-  var w = toMin(S.sleep.wake);
-  var wakeEnd = (w + (+S.sleep.wakeScreenMin || 30)) % 1440;
-  if (S.wakeAck !== dateKey(d) && inWindow(m, S.sleep.wake, Math.floor(wakeEnd / 60) + ':' + (wakeEnd % 60))) return 'wake';
+  var w = toMin(wakeHM(d));
+  if (m >= toMin(bedHM(d)) || m < w) return 'night';
+  if (S.wakeAck !== dateKey(d) && m < w + (+S.sleep.wakeScreenMin || 30)) return 'wake';
   return 'day';
 }
 
@@ -277,9 +379,10 @@ function renderDay() {
   var r = UI.selected ? findRoutine(UI.selected) : act;
   var h = '<header class="top">' + clockHTML() +
     '<div class="date" data-clock="date"></div>' +
+    '<span class="daytype ' + dayType(new Date()) + '">' + esc(dayTypeLabel(new Date())) + '</span>' +
     '<button class="stars-btn" data-action="rewards">' + icon('star', 'fill') + '<b>' + S.stars + '</b></button></header>';
 
-  h += '<nav class="tabs">' + S.routines.map(function (x) {
+  h += '<nav class="tabs">' + routinesFor().map(function (x) {
     var all = x.tasks.length && doneCount(x) === x.tasks.length;
     return '<button class="tab' + (r && r.id === x.id ? ' on' : '') + (act && act.id === x.id ? ' now' : '') +
       '" style="--c:' + x.color + '" data-action="pick" data-rid="' + x.id + '">' + icon(x.icon) +
@@ -290,7 +393,7 @@ function renderDay() {
     var n = nextRoutine();
     h += '<main class="free">' + icon('heart', 'big') + '<h1>Free time' + esc(greetingName()) + '!</h1>' +
       (n ? '<p>Next up: ' + esc(n.name) + ' at ' + fmtHM(n.start) + '</p>' : '') + '</main>';
-    return h;
+    return h + todayStrip();
   }
 
   var dc = doneCount(r), total = r.tasks.length;
@@ -306,17 +409,38 @@ function renderDay() {
       '</div>';
   });
   h += '</div></main>';
-  return h;
+  return h + todayStrip();
+}
+
+// Today's events and upcoming countdowns, along the bottom of the day screen.
+function todayStrip() {
+  var d = new Date(), m = nowMin(d);
+  var evs = eventsToday(d), cds = countdowns(d);
+  if (!evs.length && !cds.length) return '';
+  var h = '<footer class="today">';
+  if (evs.length) h += '<span class="tlabel">Today</span>';
+  evs.forEach(function (e) {
+    var past = e.time && toMin(e.time) + 60 < m;
+    h += '<span class="chip' + (past ? ' past' : '') + '">' + icon(e.icon) + '<b>' + esc(e.label) + '</b>' +
+      (e.time ? '<small>' + fmtHM(e.time) + '</small>' : '') + '</span>';
+  });
+  cds.forEach(function (x) {
+    h += '<span class="chip count">' + icon(x.ev.icon) + '<b>' + x.n + '</b><small>' + (x.n === 1 ? 'sleep' : 'sleeps') +
+      ' until ' + esc(x.ev.label) + '</small></span>';
+  });
+  return h + '</footer>';
 }
 
 function renderNight() {
   var peek = Date.now() < UI.peekUntil;
   var g = Math.max(0, Math.min(100, +S.sleep.glow)) / 100;
-  var wakeLabel = S.test ? fmtClock(new Date(S.test.wakeAt)).hm : fmtHM(S.sleep.wake).replace(/ (AM|PM)$/, '');
+  var wakeLabel = S.test ? fmtClock(new Date(S.test.wakeAt)).hm : fmtHM(nextWakeHM()).replace(/ (AM|PM)$/, '');
+  var cd = countdowns()[0];
   var needTap = S.sleep.noiseOn && !Sound.noisePlaying();
   return '<div class="night' + (peek ? ' peek' : '') + '" style="--glow:' + g + '" data-action="night-tap">' +
     '<div class="moon">' + icon('moon', 'fill') + '</div>' + clockHTML() +
-    '<p class="msg">' + (peek ? 'Still sleepy time. Stay in bed until ' + esc(wakeLabel) + '.' : '') + '</p>' +
+    '<p class="msg">' + (peek ? 'Still sleepy time. Stay in bed until ' + esc(wakeLabel) + '.' +
+      (cd ? '<br><small>' + sleepsText(cd.n) + ' until ' + esc(cd.ev.label) + '</small>' : '') : '') + '</p>' +
     (needTap ? '<p class="hint">Tap the moon for sleep sounds</p>' : '') +
     '</div>';
 }
@@ -324,6 +448,7 @@ function renderNight() {
 function renderWake() {
   return '<div class="wake" data-action="wake-tap"><div class="sun">' + icon('sun') + '</div>' +
     '<h1>Good morning' + esc(greetingName()) + '!</h1><p>You can get up now.</p>' +
+    (eventsToday().length ? '<p class="wake-today">Today: ' + eventsToday().map(function (e) { return esc(e.label); }).join(', ') + '</p>' : '') +
     '<button class="go" data-action="wake-ack">Let\'s go!</button>' + clockHTML() + '</div>';
 }
 
@@ -542,7 +667,9 @@ var ACTIONS = {
     log('alarm', 'morning acknowledged');
     UI.selected = null;
     var r = activeRoutine();
-    say('Good morning' + greetingName() + '!' + (r ? ' Time for your ' + r.name.toLowerCase() + ' routine.' : ''));
+    var evs = eventsToday().map(function (e) { return e.label + (e.time ? ' at ' + fmtHM(e.time) : ''); });
+    say('Good morning' + greetingName() + '!' + (evs.length ? ' Today you have ' + evs.join(', and ') + '.' : '') +
+      (r ? ' Time for your ' + r.name.toLowerCase() + ' routine.' : ''));
     render();
   }
 };
@@ -568,12 +695,13 @@ function iconSel(path, val) {
 }
 
 function renderParent() {
-  var tabs = [['routines', 'Routines'], ['sleep', 'Sleep & alarm'], ['rewards', 'Rewards'], ['general', 'General'], ['test', 'Test & log']];
+  var tabs = [['routines', 'Routines'], ['schedule', 'School days'], ['events', 'Events'], ['sleep', 'Sleep & alarm'],
+    ['rewards', 'Rewards'], ['general', 'General'], ['test', 'Test & log']];
   var h = '<div class="parent"><header><h1>Grown-up settings</h1><button class="pill main" data-action="p-exit">Done</button></header>' +
     '<nav class="ptabs">' + tabs.map(function (t) {
       return '<button class="' + (UI.parentTab === t[0] ? 'on' : '') + '" data-action="p-tab" data-tab="' + t[0] + '">' + t[1] + '</button>';
     }).join('') + '</nav><div class="pbody">';
-  h += ({ routines: pRoutines, sleep: pSleep, rewards: pRewards, general: pGeneral, test: pTest })[UI.parentTab]();
+  h += ({ routines: pRoutines, schedule: pSchedule, events: pEvents, sleep: pSleep, rewards: pRewards, general: pGeneral, test: pTest })[UI.parentTab]();
   return h + '</div></div>';
 }
 
@@ -583,6 +711,7 @@ function pRoutines() {
     var base = 'routines.' + ri;
     h += '<section class="box" style="--c:' + r.color + '"><div class="row wrap">' +
       parentField('Name', inp(base + '.name', r.name)) +
+      parentField('Days', sel(base + '.when', r.when || 'every', [['every', 'Every day'], ['school', 'School days'], ['off', 'No-school days']])) +
       parentField('Starts', inp(base + '.start', r.start, 'time')) +
       parentField('Ends', inp(base + '.end', r.end, 'time')) +
       parentField('Icon', iconSel(base + '.icon', r.icon)) +
@@ -601,15 +730,20 @@ function pRoutines() {
     h += '</table><button class="pill" data-action="p-add-task" data-ri="' + ri + '">Add task</button></section>';
   });
   return h + '<button class="pill" data-action="p-add-routine">Add routine</button>' +
-    '<p class="note">If two routines overlap, the first one in this list wins. Bedtime (night mode) starts at the time set under Sleep & alarm.</p>';
+    '<p class="note">If two routines overlap on the same day, the first one in this list wins. Night mode starts at the lights-out time under Sleep & alarm.</p>';
 }
 
 function pSleep() {
   var s = S.sleep;
-  return '<section class="box"><h3>Night mode</h3><div class="row wrap">' +
-    parentField('Lights out', inp('sleep.bedtime', s.bedtime, 'time')) +
-    parentField('OK to wake', inp('sleep.wake', s.wake, 'time')) +
-    parentField('Morning screen stays up (min)', inp('sleep.wakeScreenMin', s.wakeScreenMin, 'num', 'min="5" max="180" class="n"')) +
+  var now = new Date();
+  var tonightBed = bedHM(now), tomorrowWake = wakeHM(addDays(now, 1));
+  return '<section class="box"><h3>Night mode</h3>' +
+    '<table class="tasks times"><tr><th></th><th>OK to wake</th><th>Lights out the night before</th></tr>' +
+    '<tr><td><b>School days</b></td><td>' + inp('sleep.school.wake', s.school.wake, 'time') + '</td><td>' + inp('sleep.school.bedtime', s.school.bedtime, 'time') + '</td></tr>' +
+    '<tr><td><b>No-school days</b></td><td>' + inp('sleep.off.wake', s.off.wake, 'time') + '</td><td>' + inp('sleep.off.bedtime', s.off.bedtime, 'time') + '</td></tr></table>' +
+    '<p class="note">Tonight: lights out at <b>' + fmtHM(tonightBed) + '</b>, wake at <b>' + fmtHM(tomorrowWake) + '</b> (' +
+    esc(dayTypeLabel(addDays(now, 1)).toLowerCase()) + ' tomorrow). Lights out should be after noon and wake-up before noon.</p>' +
+    '<div class="row wrap">' + parentField('Morning screen stays up (min)', inp('sleep.wakeScreenMin', s.wakeScreenMin, 'num', 'min="5" max="180" class="n"')) +
     '</div>' + parentField('Night light glow', rng('sleep.glow', s.glow, 0, 100, 5)) +
     '<p class="note">The screen itself is dimmed by a Shortcuts automation on the iPad. See the setup guide in the README.</p></section>' +
     '<section class="box"><h3>Sleep sounds</h3><div class="row wrap">' +
@@ -623,6 +757,55 @@ function pSleep() {
     parentField('Volume', rng('sleep.alarmVolume', s.alarmVolume, 0.1, 1, 0.05)) +
     parentField('Give up after (min)', inp('sleep.alarmMaxMin', s.alarmMaxMin, 'num', 'min="1" max="60" class="n"')) +
     '<button class="pill" data-action="p-preview-alarm">Preview 6 seconds</button></div></section>';
+}
+
+function dayChips(action, selected, extra) {
+  return '<div class="daychips">' + DAY_NAMES.map(function (n, i) {
+    return '<button class="' + (selected.indexOf(i) >= 0 ? 'on' : '') + '" data-action="' + action + '" data-d="' + i + '"' + (extra || '') + '>' + n.slice(0, 3) + '</button>';
+  }).join('') + '</div>';
+}
+
+function pSchedule() {
+  var now = new Date();
+  var h = '<section class="box"><h3>Today and tomorrow</h3>';
+  [now, addDays(now, 1)].forEach(function (d, i) {
+    var k = dateKey(d), t = dayType(d), over = S.schedule.overrides[k];
+    h += '<div class="row wrap dayrow"><span class="dname">' + (i ? 'Tomorrow' : 'Today') + ', ' + DAY_NAMES[d.getDay()] + '</span>' +
+      '<span class="daytype ' + t + '">' + esc(dayTypeLabel(d)) + '</span>' +
+      (over ? '<button class="pill" data-action="p-override" data-date="' + k + '" data-v="">Undo change</button>'
+        : '<button class="pill" data-action="p-override" data-date="' + k + '" data-v="' + (t === 'school' ? 'off' : 'school') + '">' +
+          (t === 'school' ? 'Make it a no-school day' : 'Make it a school day') + '</button>') + '</div>';
+  });
+  h += '<p class="note">Use this for snow days, sick days and one-off days off.</p></section>' +
+    '<section class="box"><h3>Regular school days</h3>' + dayChips('p-schoolday', S.schedule.schoolDays) + '</section>' +
+    '<section class="box"><h3>Breaks and holidays</h3><table class="tasks"><tr><th>Name</th><th>First day off</th><th>Last day off</th><th></th></tr>';
+  S.schedule.breaks.forEach(function (b, i) {
+    var base = 'schedule.breaks.' + i;
+    h += '<tr><td>' + inp(base + '.label', b.label) + '</td><td>' + inp(base + '.from', b.from, 'date') + '</td><td>' + inp(base + '.to', b.to, 'date') + '</td>' +
+      '<td class="btns"><button class="danger" data-action="p-del-break" data-i="' + i + '">Remove</button></td></tr>';
+  });
+  return h + '</table><button class="pill" data-action="p-add-break">Add break</button></section>';
+}
+
+function pEvents() {
+  var h = '<p class="note">Events show along the bottom of his screen on the day, and the voice reminds him beforehand. ' +
+    'Countdowns show "5 sleeps until..." for up to 100 days ahead.</p>';
+  S.events.forEach(function (e, i) {
+    var base = 'events.' + i;
+    h += '<section class="box"><div class="row wrap">' +
+      parentField('Picture', iconSel(base + '.icon', e.icon)) +
+      parentField('Name', inp(base + '.label', e.label)) +
+      parentField('Repeats', sel(base + '.repeat', e.repeat, [['none', 'Just once'], ['weekly', 'Every week'], ['yearly', 'Every year']])) +
+      (e.repeat === 'weekly' ? '' : parentField('Date', inp(base + '.date', e.date, 'date'))) +
+      parentField('Time (optional)', inp(base + '.time', e.time, 'time')) +
+      parentField('Remind (min before)', inp(base + '.remindMin', e.remindMin, 'num', 'min="0" max="240" class="n"')) +
+      parentField('Countdown', chk(base + '.countdown', e.countdown)) +
+      '<button class="pill danger" data-action="p-del-event" data-i="' + i + '">Remove</button></div>' +
+      (e.repeat === 'weekly' ? dayChips('p-ev-day', e.days || [], ' data-i="' + i + '"') : '') + '</section>';
+  });
+  return h + '<div class="row wrap"><button class="pill" data-action="p-add-event" data-kind="once">Add event</button>' +
+    '<button class="pill" data-action="p-add-event" data-kind="weekly">Add weekly activity</button>' +
+    '<button class="pill" data-action="p-add-event" data-kind="birthday">Add birthday</button></div>';
 }
 
 function pRewards() {
@@ -718,6 +901,43 @@ var PARENT_ACTIONS = {
     if (!confirm('Delete the "' + S.routines[i].name + '" routine and all its tasks?')) return;
     S.routines.splice(i, 1); save(); render();
   },
+  'p-override': function (el) {
+    var k = el.getAttribute('data-date'), v = el.getAttribute('data-v');
+    if (v) S.schedule.overrides[k] = v; else delete S.schedule.overrides[k];
+    // Drop old one-day changes so the list does not grow forever.
+    var today = dateKey();
+    Object.keys(S.schedule.overrides).forEach(function (x) { if (x < today) delete S.schedule.overrides[x]; });
+    save(); log('schedule', k + ' set to ' + (v || 'normal')); render();
+  },
+  'p-schoolday': function (el) {
+    var d = +el.getAttribute('data-d'), a = S.schedule.schoolDays, i = a.indexOf(d);
+    if (i >= 0) a.splice(i, 1); else a.push(d);
+    a.sort(); save(); render();
+  },
+  'p-add-break': function () {
+    var k = dateKey();
+    S.schedule.breaks.push({ id: uid(), label: 'Break', from: k, to: k }); save(); render();
+  },
+  'p-del-break': function (el) { S.schedule.breaks.splice(+el.getAttribute('data-i'), 1); save(); render(); },
+  'p-add-event': function (el) {
+    var kind = el.getAttribute('data-kind'), k = dateKey(addDays(new Date(), 7));
+    var ev = { id: uid(), label: 'New event', icon: 'calendar', repeat: 'none', date: k, time: '', days: [], countdown: true, remindMin: 30 };
+    if (kind === 'weekly') { ev.label = 'Practice'; ev.icon = 'ball'; ev.repeat = 'weekly'; ev.days = [new Date().getDay()]; ev.time = '16:00'; ev.countdown = false; ev.date = ''; }
+    if (kind === 'birthday') { ev.label = 'My birthday'; ev.icon = 'cake'; ev.repeat = 'yearly'; ev.remindMin = 0; }
+    S.events.push(ev); save(); render();
+  },
+  'p-del-event': function (el) {
+    var i = +el.getAttribute('data-i');
+    if (!confirm('Remove "' + S.events[i].label + '"?')) return;
+    S.events.splice(i, 1); save(); render();
+  },
+  'p-ev-day': function (el) {
+    var e = S.events[+el.getAttribute('data-i')], d = +el.getAttribute('data-d');
+    e.days = e.days || [];
+    var i = e.days.indexOf(d);
+    if (i >= 0) e.days.splice(i, 1); else e.days.push(d);
+    save(); render();
+  },
   'p-add-reward': function () { S.rewards.push({ id: uid(), label: 'New reward', icon: 'gift', cost: 10 }); save(); render(); },
   'p-del-reward': function (el) { S.rewards.splice(+el.getAttribute('data-i'), 1); save(); render(); },
   'p-stars': function (el) { S.stars = Math.max(0, S.stars + (+el.getAttribute('data-d'))); save(); render(); },
@@ -801,6 +1021,26 @@ if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = function () {
 
 // ---------- main loop ----------
 
+function eventReminders() {
+  var now = nowMin(), k = dateKey();
+  eventsToday().forEach(function (e) {
+    if (!e.time) return;
+    var until = toMin(e.time) - now;
+    var rm = +e.remindMin || 0;
+    if (rm > 0 && until > 0 && until <= rm && !UI.spoken[k + e.id + 'soon']) {
+      UI.spoken[k + e.id + 'soon'] = true;
+      var mins = Math.round(until);
+      say(e.label + ' is in ' + mins + (mins === 1 ? ' minute.' : ' minutes.'));
+      log('event', e.label + ' reminder');
+    }
+    if (until <= 0 && until > -1 && !UI.spoken[k + e.id + 'now']) {
+      UI.spoken[k + e.id + 'now'] = true;
+      say('Time for ' + e.label + '!');
+      render();
+    }
+  });
+}
+
 function tick() {
   var newDay = ensureToday();
   var m = mode();
@@ -841,6 +1081,7 @@ function tick() {
       }
     }
   }
+  if (m === 'day') eventReminders();
   if (newDay) render();
   updateClocks();
   updateTimer();

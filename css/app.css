@@ -73,6 +73,21 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .free h1 { font-size: 54px; margin: 10px 0; color: var(--ink); }
 .free p { font-size: 28px; color: var(--muted); margin: 0; }
 
+.daytype { font-size: 18px; font-weight: 700; padding: 6px 14px; border-radius: 99px; align-self: center; white-space: nowrap; }
+.daytype.school { background: #dbeafe; color: #1d4ed8; }
+.daytype.off { background: #fce7f3; color: #be185d; }
+
+.today { display: flex; align-items: center; gap: 10px; padding-top: 12px; flex-wrap: wrap; flex: none; }
+.tlabel { font-size: 18px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+.chip { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 99px; padding: 8px 18px 8px 10px; white-space: nowrap; box-shadow: 0 3px 0 rgba(15, 23, 42, .06); }
+.chip .icon { font-size: 34px; color: #0ea5e9; }
+.chip b { font-size: 22px; }
+.chip small { font-size: 18px; color: var(--muted); font-weight: 600; }
+.chip.past { opacity: .45; }
+.chip.count { background: #fef3c7; }
+.chip.count .icon { color: #f59e0b; }
+.chip.count b { font-size: 28px; color: #b45309; }
+
 /* ---------- night ---------- */
 body.mode-night { background: #000; }
 body.mode-night #screen { padding: 0; }
@@ -102,6 +117,8 @@ body.mode-wake { background: #22c55e; }
 .wake .clock { margin-top: 24px; font-size: 40px; }
 .wake .clock small { color: #14532d; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.wake .wake-today { font-size: 26px; margin-top: -12px; background: rgba(255, 255, 255, .5); padding: 8px 20px; border-radius: 99px; }
+.night .msg small { font-size: 24px; }
 
 /* ---------- overlays ---------- */
 #overlay { position: fixed; inset: 0; z-index: 30; display: none; }
@@ -179,6 +196,12 @@ textarea { width: 100%; font-size: 12px; font-family: ui-monospace, monospace; }
 .btns { white-space: nowrap; }
 .btns button { font-size: 14px; font-weight: 700; padding: 8px 10px; border-radius: 8px; background: #f1f5f9; margin-left: 4px; }
 .note { font-size: 15px; color: var(--muted); }
+.daychips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.daychips button { font-size: 17px; font-weight: 700; padding: 10px 14px; border-radius: 10px; background: #f1f5f9; color: var(--muted); min-width: 64px; }
+.daychips button.on { background: #1d4ed8; color: #fff; }
+.dayrow { align-items: center; margin-bottom: 8px; }
+.dname { font-size: 18px; font-weight: 700; min-width: 190px; }
+.times td { padding: 6px 8px; }
 .big-num { font-size: 40px; min-width: 70px; text-align: center; }
 .status { font-size: 17px; line-height: 1.7; margin: 0; padding-left: 20px; }
 .log { font-size: 14px; font-family: ui-monospace, monospace; padding-left: 0; list-style: none; }

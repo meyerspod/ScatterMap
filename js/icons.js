@@ -32,6 +32,12 @@ var ICONS = {
   timer: '<circle cx="24" cy="27" r="15"/><path d="M24 27v-9M20 6h8M24 6v6"/>',
   heart: '<path d="M24 40C10 30 6 22 8 16c2-6 10-8 16-1 6-7 14-5 16 1 2 6-2 14-16 24z"/>',
   bus: '<rect x="8" y="7" width="32" height="29" rx="4"/><path d="M8 24h32M12 11h24v9H12z"/><circle cx="15" cy="39" r="3"/><circle cx="33" cy="39" r="3"/>',
+  cake: '<path d="M8 26h32v14H8zM8 32c4 3 8 3 12 0s8-3 12 0 6 3 8 0M14 26v-6M24 26v-6M34 26v-6M14 16c-2-2 0-4 0-6 0 2 2 4 0 6zM24 16c-2-2 0-4 0-6 0 2 2 4 0 6zM34 16c-2-2 0-4 0-6 0 2 2 4 0 6z"/>',
+  ball: '<circle cx="24" cy="24" r="17"/><path d="M24 17l6 4.5-2.3 7h-7.4l-2.3-7zM24 17V7M30 21.5l9-3M27.7 28.5l5.5 8M20.3 28.5l-5.5 8M18 21.5l-9-3"/>',
+  calendar: '<rect x="7" y="10" width="34" height="31" rx="3"/><path d="M7 19h34M16 6v8M32 6v8"/><rect x="14" y="25" width="6" height="5" rx="1"/>',
+  house: '<path d="M6 22L24 8l18 14M11 18v23h26V18M20 41V29h8v12"/>',
+  plane: '<path d="M43 7L5 21l13 5 4 14 6-9 10 6zM18 26L43 7"/>',
+  people: '<circle cx="17" cy="15" r="6"/><circle cx="33" cy="17" r="5"/><path d="M5 40c0-8 5-13 12-13s12 5 12 13M29 28c7-1 13 3 13 12"/>',
   gear: '<circle cx="24" cy="24" r="6"/><path d="M24 4v6M24 38v6M4 24h6M38 24h6M9.9 9.9l4.2 4.2M33.9 33.9l4.2 4.2M9.9 38.1l4.2-4.2M33.9 14.1l4.2-4.2"/>'
 };
 
@@ -41,7 +47,8 @@ var ICON_LABELS = {
   bath: 'Bath', toys: 'Toys', wash: 'Wash hands', drink: 'Drink water', pencil: 'Homework',
   paw: 'Pet', plate: 'Meal', toilet: 'Potty', comb: 'Hairbrush', broom: 'Clean up',
   trophy: 'Trophy', gift: 'Gift', apple: 'Snack', coat: 'Coat', music: 'Music',
-  heart: 'Heart', bus: 'School bus', timer: 'Timer'
+  heart: 'Heart', bus: 'School bus', timer: 'Timer', cake: 'Birthday cake', ball: 'Sports',
+  calendar: 'Calendar', house: 'House', plane: 'Trip', people: 'Friends / family'
 };
 
 function icon(name, cls) {

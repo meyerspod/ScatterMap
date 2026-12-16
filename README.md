@@ -11,6 +11,8 @@ It is a plain web page with no build step and no server. All data stays on the i
 - **Voice:** the iPad's built-in voice announces routines, cheers when tasks are done, and reminds him 15 minutes before a routine ends.
 - **Night mode:** at lights out the screen goes dark with a dim moon and a warm glow, and sleep sounds fade in. A tap shows "Still sleepy time" for a few seconds.
 - **Wake-up:** at wake time the screen turns green ("You can get up now"), sleep sounds fade out, and an alarm plays that gets louder over a minute.
+- **School days and weekends:** each routine can be set to every day, school days or no-school days, and school days and no-school days each get their own wake-up and lights-out times. Lights out follows the next day, so Friday night uses the weekend time. Add breaks (winter break, summer) and flip any single day for snow days or sick days.
+- **Events and countdowns:** today's events show along the bottom of the screen ("Soccer 4:00 PM") with a spoken reminder beforehand. Countdowns show "5 sleeps until My birthday", on the day screen and when he taps the screen at night. Events can happen once, every week or every year.
 - **Grown-up settings:** hold the top-left corner of the screen for 3 seconds, then enter the code (starts as **1234**, change it under General).
 
 ## Files
