@@ -386,3 +386,39 @@ body.mode-day #screen { padding-bottom: 0; }
   .content[data-page=calendar] { display: block; }
   .calgrid { height: 560px; }
 }
+
+/* ---------- 0.5: quick add, event list, day & time countdowns ---------- */
+.qadd h3 { margin-top: 0; }
+.qrow { display: flex; gap: 8px; }
+.qrow input { flex: 1; min-width: 0; font-size: 18px; padding: 12px 14px; border-radius: 12px; -webkit-user-select: text; user-select: text; }
+.qrow .pill { font-size: 18px; padding: 10px 20px; }
+.qprev { margin-top: 10px; min-height: 48px; }
+.qprev p { margin: 0; font-size: 15px; line-height: 1.45; }
+.qprev .hint { color: var(--muted); }
+.qprev .hint.bad { color: #b91c1c; font-weight: 700; }
+.qprev .ok { color: #15803d; font-weight: 700; }
+.qprev em { color: #b45309; font-style: normal; }
+.evrow { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 6px; background: none; border-radius: 12px; }
+.evrow > .icon { font-size: 30px; color: #0ea5e9; flex: none; }
+.evrow span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.evrow b { font-size: 18px; }
+.evrow small { font-size: 14px; color: var(--muted); font-weight: 600; }
+.evrow .chev { font-size: 20px; color: var(--muted); }
+.evrow.pre { background: #f0f9ff; }
+.evitem { border-top: 1px solid #f1f5f9; }
+.evitem.open { background: #f8fafc; border-radius: 14px; padding: 0 8px 10px; margin: 6px -8px; }
+.evitem.flash > .evrow { background: #dcfce7; }
+.cd .at { font-size: 16px; font-weight: 700; color: #6366f1; margin-top: 2px; }
+.cdnew .when.bad { color: #b91c1c; }
+.atdays { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+.atdays button { flex: none; font-size: 18px; font-weight: 700; padding: 10px 14px; border-radius: 14px; background: #f1f5f9; white-space: nowrap; }
+.atdays button b { font-size: 20px; }
+.atdays button.on { background: #8b5cf6; color: #fff; }
+.timepick { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; }
+.timepick > button { width: 58px; height: 58px; border-radius: 50%; background: #f1f5f9; font-size: 28px; display: grid; place-items: center; }
+.timepick > button .icon { stroke-width: 4; }
+.timepick > b { font-size: 52px; min-width: 70px; text-align: center; font-variant-numeric: tabular-nums; }
+.timepick .colon { font-size: 48px; font-weight: 800; margin: 0 -4px; }
+.ampm { display: flex; margin-left: 14px; border-radius: 14px; overflow: hidden; }
+.ampm button { font-size: 22px; font-weight: 800; padding: 14px 16px; background: #f1f5f9; }
+.ampm button.on { background: #1e293b; color: #fff; }

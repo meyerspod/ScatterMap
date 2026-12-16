@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.4.0';
+var VERSION = '0.5.0';
 var SCHEMA = 2;
 var STORE_KEY = 'buddy.v1';
 
@@ -258,10 +258,12 @@ function eventsToday(d) {
   return S.events.filter(function (e) { return occursOn(e, d); })
     .sort(function (a, b) { return toMin(a.time || '00:00') - toMin(b.time || '00:00'); });
 }
+function isTimed(c) { return c.kind === 'minutes' || c.kind === 'at'; }
+function cdDateKey(c) { return c.kind === 'at' ? dateKey(new Date(c.endAt)) : c.date; }
 function countdowns(d) {
   d = d || new Date();
-  var own = (S.countdowns || []).filter(function (c) { return c.kind === 'days'; })
-    .map(function (c) { return { ev: { label: c.label || 'your countdown', icon: c.icon }, n: Math.round((parseDateKey(c.date) - parseDateKey(dateKey(d))) / 86400000) }; });
+  var own = (S.countdowns || []).filter(function (c) { return c.kind === 'days' || c.kind === 'at'; })
+    .map(function (c) { return { ev: { label: c.label || 'your countdown', icon: c.icon }, n: Math.round((parseDateKey(cdDateKey(c)) - parseDateKey(dateKey(d))) / 86400000) }; });
   return S.events.filter(function (e) { return e.countdown; })
     .map(function (e) { return { ev: e, n: daysUntil(e, d) }; }).concat(own)
     .filter(function (x) { return x.n > 0 && x.n <= 100; })
@@ -332,7 +334,7 @@ function keepAwake() {
 var UI = {
   lastMode: null, lastActiveId: undefined, selected: null,
   overlay: IS_PHONE ? 'parent' : null, timer: null, parentTab: 'today',
-  page: 'routines', calMonth: null, calSel: null, cdDraft: null, lastTouch: Date.now(), scrollToNow: true,
+  page: 'routines', calMonth: null, calSel: null, cdDraft: null, qadd: '', qaddDone: null, evOpen: null, evFlash: null, lastTouch: Date.now(), scrollToNow: true,
   pin: '', pinThen: null, pinError: false,
   peekUntil: 0, spoken: {}
 };
@@ -485,6 +487,7 @@ function itemsOn(d) {
   });
   (S.countdowns || []).forEach(function (c) {
     if (c.kind === 'days' && c.date === k) out.push({ icon: c.icon, label: c.label || 'Countdown', time: '' });
+    if (c.kind === 'at' && cdDateKey(c) === k) { var e = new Date(c.endAt); out.push({ icon: c.icon, label: c.label || 'Countdown', time: String(e.getHours()).padStart(2, '0') + ':' + String(e.getMinutes()).padStart(2, '0') }); }
   });
   return out.sort(function (a, b) { return toMin(a.time || '00:00') - toMin(b.time || '00:00'); });
 }
@@ -540,6 +543,7 @@ function allCountdowns() {
   var today = new Date(), now = Date.now(), out = [];
   (S.countdowns || []).forEach(function (c) {
     if (c.kind === 'minutes') out.push({ c: c, own: true, sort: -1e9 + Math.max(0, c.endAt - now) });
+    else if (c.kind === 'at') out.push({ c: c, own: true, sort: Math.max(0, c.endAt - now) / 86400000 - 0.5 });
     else { var n = daysBetween(today, parseDateKey(c.date)); if (n >= 0) out.push({ c: c, own: true, n: n, sort: n }); }
   });
   S.events.forEach(function (e) {
@@ -559,28 +563,54 @@ function renderCountdownsPage() {
     var c = x.c, label = c.label || '';
     h += '<div class="cd' + (x.own ? '' : ' grown') + '">' + (x.own ? '<button class="cdx" data-action="cd-del" data-id="' + c.id + '">' + icon('x') + '</button>' : '') +
       '<span class="ic">' + icon(c.icon) + '</span>';
-    if (c.kind === 'minutes') {
-      var left = c.endAt - now, frac = Math.max(0, Math.min(1, left / (c.endAt - c.startAt)));
+    if (isTimed(c)) {
+      var left = c.endAt - now, frac = Math.max(0, Math.min(1, left / (c.endAt - c.startAt))), tp = timedParts(c, now);
       h += '<svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="ring-bg"/><circle cx="50" cy="50" r="44" class="ring-fg" data-ring="' + c.id +
         '" stroke-dasharray="' + (frac * 276.5) + ' 276.5" transform="rotate(-90 50 50)"/></svg>' +
-        '<b class="cdn" data-cd="' + c.id + '">' + (left > 0 ? fmtLeft(left) : 'Now!') + '</b><small>' + (left > 0 ? 'left' : '') + '</small>';
+        '<b class="cdn" data-cd="' + c.id + '">' + tp.big + '</b><small data-cds="' + c.id + '">' + tp.small + '</small>';
     } else {
       h += '<b class="cdn">' + (x.n === 0 ? 'Today!' : x.n) + '</b><small>' + (x.n === 0 ? '' : (x.n === 1 ? 'sleep' : 'sleeps')) + '</small>';
     }
-    h += '<span class="lbl">' + esc(label) + '</span></div>';
+    h += '<span class="lbl">' + esc(label) + '</span>' + (c.kind === 'at' ? '<span class="at">' + esc(fmtWhen(new Date(c.endAt))) + '</span>' : '') + '</div>';
   });
   return h + '</div>';
+}
+
+// "Saturday 4:30 PM", or "Today 4:30 PM" / "Tomorrow 9:00 AM".
+function fmtWhen(d) {
+  var n = daysBetween(new Date(), d), c = fmtClock(d);
+  var day = n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : d.toLocaleDateString(undefined, n < 7 ? { weekday: 'long' } : { weekday: 'short', month: 'short', day: 'numeric' });
+  return day + ' ' + c.hm + ' ' + c.ap;
+}
+
+// Big and small text for a countdown that ends at a set moment.
+function timedParts(c, now) {
+  var left = c.endAt - now;
+  if (left <= 0) return { big: 'Now!', small: '' };
+  if (left < 86400000) return { big: fmtLeft(left), small: 'left' };
+  var d = Math.floor(left / 86400000);
+  return { big: d + (d === 1 ? ' day' : ' days'), small: 'and ' + fmtLeft(left - d * 86400000) };
+}
+
+// Spoken and written length of time: "2 days and 3 hours", "1 hour and 5 minutes".
+function durText(ms) {
+  var mins = Math.max(1, Math.round(ms / 60000)), d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+  function u(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  if (d) return u(d, 'day') + (h ? ' and ' + u(h, 'hour') : '');
+  if (h) return u(h, 'hour') + (m ? ' and ' + u(m, 'minute') : '');
+  return u(m, 'minute');
 }
 
 function updateCountdowns() {
   if (UI.page !== 'countdowns') return;
   var now = Date.now();
   (S.countdowns || []).forEach(function (c) {
-    if (c.kind !== 'minutes') return;
+    if (!isTimed(c)) return;
     var el = $screen.querySelector('[data-cd="' + c.id + '"]');
     if (!el) return;
-    var left = c.endAt - now;
-    el.textContent = left > 0 ? fmtLeft(left) : 'Now!';
+    var left = c.endAt - now, tp = timedParts(c, now), sm = $screen.querySelector('[data-cds="' + c.id + '"]');
+    el.textContent = tp.big;
+    if (sm) sm.textContent = tp.small;
     var ring = $screen.querySelector('[data-ring="' + c.id + '"]');
     if (ring) ring.setAttribute('stroke-dasharray', (Math.max(0, left / (c.endAt - c.startAt)) * 276.5) + ' 276.5');
   });
@@ -591,19 +621,19 @@ function checkCountdowns() {
   if (IS_PHONE || !S.countdowns) return;
   var now = Date.now(), todayK = dateKey(), changed = false;
   S.countdowns.forEach(function (c) {
-    if (c.kind === 'minutes' && !c.done && now >= c.endAt) {
+    if (isTimed(c) && !c.done && now >= c.endAt) {
       c.done = true; changed = true;
       log('countdown', (c.label || 'countdown') + ' finished');
       if (mode() === 'day') {
         Sound.timesUp(); confetti();
-        say('Time is up!' + (c.label ? ' ' + c.label + '!' : ''));
-        UI.overlay = { type: 'celebrate', title: c.label || 'Time is up!', text: 'Countdown done!' };
+        say(c.kind === 'at' ? (c.label ? 'It is time for ' + c.label + '!' : 'It is time!') : 'Time is up!' + (c.label ? ' ' + c.label + '!' : ''));
+        UI.overlay = { type: 'celebrate', title: c.label || (c.kind === 'at' ? 'It is time!' : 'Time is up!'), text: 'Countdown done!' };
         setTimeout(function () { if (UI.overlay && UI.overlay.type === 'celebrate') { UI.overlay = null; render(); } }, 8000);
       }
     }
   });
   var keep = S.countdowns.filter(function (c) {
-    if (c.kind === 'minutes') return !(c.done && now - c.endAt > 30 * 60000);
+    if (isTimed(c)) return !(c.done && now - c.endAt > 30 * 60000);
     return c.date >= todayK;
   });
   if (keep.length !== S.countdowns.length) { S.countdowns = keep; changed = true; }
@@ -618,11 +648,26 @@ function renderNewCountdown() {
     }).join('') + '</div>' +
     '<h3>Name it</h3><input id="cdname" class="cdname" maxlength="30" autocomplete="off" placeholder="Like: Grandma comes" value="' + esc(D.label) + '">' +
     '<h3>How long?</h3><div class="seg"><button class="' + (D.kind === 'days' ? 'on' : '') + '" data-action="cd-kind" data-k="days">' + icon('moon') + 'Sleeps</button>' +
-    '<button class="' + (D.kind === 'minutes' ? 'on' : '') + '" data-action="cd-kind" data-k="minutes">' + icon('timer') + 'Minutes</button></div>';
+    '<button class="' + (D.kind === 'minutes' ? 'on' : '') + '" data-action="cd-kind" data-k="minutes">' + icon('timer') + 'Minutes</button>' +
+    '<button class="' + (D.kind === 'at' ? 'on' : '') + '" data-action="cd-kind" data-k="at">' + icon('calendar') + 'Day &amp; time</button></div>';
   if (D.kind === 'days') {
     h += '<div class="stepper"><button data-action="cd-step" data-d="-1">' + icon('minus') + '</button><b>' + D.days + '</b><span>' + (D.days === 1 ? 'sleep' : 'sleeps') + '</span>' +
       '<button data-action="cd-step" data-d="1">' + icon('plus') + '</button><button class="sm" data-action="cd-step" data-d="7">+7</button></div>' +
       '<p class="when">That is ' + esc(target.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })) + '</p>';
+  } else if (D.kind === 'at') {
+    var at = atTarget(D), left = at - Date.now(), today = new Date();
+    h += '<div class="atdays">';
+    for (var i = 0; i < 14; i++) {
+      var dd = addDays(today, i);
+      h += '<button class="' + (D.atDay === i ? 'on' : '') + '" data-action="cd-atday" data-v="' + i + '">' +
+        (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : esc(dd.toLocaleDateString(undefined, { weekday: 'short' })) + ' <b>' + dd.getDate() + '</b>') + '</button>';
+    }
+    h += '</div><div class="timepick">' +
+      '<button data-action="cd-ath" data-d="-1">' + icon('minus') + '</button><b>' + D.atH + '</b><button data-action="cd-ath" data-d="1">' + icon('plus') + '</button>' +
+      '<span class="colon">:</span>' +
+      '<button data-action="cd-atm" data-d="-5">' + icon('minus') + '</button><b>' + String(D.atM).padStart(2, '0') + '</b><button data-action="cd-atm" data-d="5">' + icon('plus') + '</button>' +
+      '<span class="ampm"><button class="' + (D.atPM ? '' : 'on') + '" data-action="cd-atpm" data-v="0">AM</button><button class="' + (D.atPM ? 'on' : '') + '" data-action="cd-atpm" data-v="1">PM</button></span></div>' +
+      '<p class="when' + (left > 30000 ? '' : ' bad') + '">' + (left > 30000 ? 'That is in ' + esc(durText(left)) : 'That time already went by. Pick a later time.') + '</p>';
   } else {
     h += '<div class="stepper"><button data-action="cd-step" data-d="-5">' + icon('minus') + '</button><b>' + D.minutes + '</b><span>' + (D.minutes === 1 ? 'minute' : 'minutes') + '</span>' +
       '<button data-action="cd-step" data-d="5">' + icon('plus') + '</button></div><div class="chips">' + [5, 10, 15, 30, 60].map(function (m) {
@@ -630,6 +675,11 @@ function renderNewCountdown() {
       }).join('') + '</div>';
   }
   return h + '<button class="go" data-action="cd-save">Start countdown!</button></div>';
+}
+
+function atTarget(D) {
+  var b = addDays(new Date(), D.atDay);
+  return new Date(b.getFullYear(), b.getMonth(), b.getDate(), (D.atH % 12) + (D.atPM ? 12 : 0), D.atM, 0, 0);
 }
 
 function versionTag() { return '<span class="ver">' + VERSION + '</span>'; }
@@ -821,7 +871,12 @@ var ACTIONS = {
   },
   'cal-today': function () { UI.calMonth = null; UI.calSel = null; render(); },
   'cd-new': function () {
-    UI.cdDraft = { icon: 'star', label: '', kind: 'days', days: 1, minutes: 10 };
+    // Day & time starts about an hour from now, on the next half hour.
+    var t = new Date(Date.now() + 60 * 60000);
+    t.setMinutes(t.getMinutes() <= 30 ? 30 : 60, 0, 0);
+    var h24 = t.getHours();
+    UI.cdDraft = { icon: 'star', label: '', kind: 'days', days: 1, minutes: 10,
+      atDay: daysBetween(new Date(), t), atH: (h24 % 12) || 12, atM: t.getMinutes(), atPM: h24 >= 12 };
     UI.overlay = 'cdnew'; render();
   },
   'cd-icon': function (el) { UI.cdDraft.icon = el.getAttribute('data-n'); render(); },
@@ -833,18 +888,27 @@ var ACTIONS = {
     render();
   },
   'cd-set': function (el) { UI.cdDraft.minutes = +el.getAttribute('data-v'); render(); },
+  'cd-atday': function (el) { UI.cdDraft.atDay = +el.getAttribute('data-v'); render(); },
+  'cd-ath': function (el) { var D = UI.cdDraft; D.atH = ((D.atH - 1 + (+el.getAttribute('data-d')) + 12) % 12) + 1; render(); },
+  'cd-atm': function (el) { var D = UI.cdDraft; D.atM = (D.atM + (+el.getAttribute('data-d')) + 60) % 60; render(); },
+  'cd-atpm': function (el) { UI.cdDraft.atPM = el.getAttribute('data-v') === '1'; render(); },
   'cd-save': function () {
     var D = UI.cdDraft, nameEl = document.getElementById('cdname');
     var label = (nameEl ? nameEl.value : D.label).trim(), now = Date.now();
     var c = { id: uid(), icon: D.icon, label: label, kind: D.kind, created: now };
-    if (D.kind === 'days') c.date = dateKey(addDays(new Date(), D.days));
+    if (D.kind === 'at') {
+      var at = atTarget(D);
+      if (at - now <= 30000) { Sound.ding(); say('That time already went by. Pick a later time.'); return; }
+      c.startAt = now; c.endAt = at.getTime();
+    } else if (D.kind === 'days') c.date = dateKey(addDays(new Date(), D.days));
     else { c.startAt = now; c.endAt = now + D.minutes * 60000; }
     S.countdowns = (S.countdowns || []).concat([c]);
     save();
-    var amount = D.kind === 'days' ? sleepsText(D.days) : D.minutes + (D.minutes === 1 ? ' minute' : ' minutes');
+    var amount = D.kind === 'days' ? sleepsText(D.days) : D.kind === 'at' ? fmtWhen(new Date(c.endAt)) : D.minutes + (D.minutes === 1 ? ' minute' : ' minutes');
     log('countdown', 'made "' + (label || 'countdown') + '": ' + amount);
     Sound.ding();
-    say(D.kind === 'days' ? amount + (label ? ' until ' + label : ' to go') + '!' : amount + (label ? ' until ' + label : '') + '. Starting now!');
+    if (D.kind === 'at') say((label || 'Your countdown') + ', ' + amount.replace(/ (AM|PM)$/, function (x) { return x === ' AM' ? ' in the morning' : (new Date(c.endAt).getHours() >= 17 ? ' in the evening' : ' in the afternoon'); }) + '. That is ' + durText(c.endAt - now) + ' from now!');
+    else say(D.kind === 'days' ? amount + (label ? ' until ' + label : ' to go') + '!' : amount + (label ? ' until ' + label : '') + '. Starting now!');
     UI.overlay = null; UI.cdDraft = null; UI.page = 'countdowns';
     render();
   },
@@ -1051,32 +1115,83 @@ function pSchedule() {
   return h + '</table><button class="pill" data-action="p-add-break">Add break</button></section>';
 }
 
+// One-line quick add. Used on the phone's Today tab and on the Events tab.
+function quickAddBox() {
+  var r = parseQuickAdd(UI.qadd || '');
+  return '<section class="box qadd"><h3>Add an event</h3><div class="qrow">' +
+    '<input id="qadd" type="text" enterkeyhint="done" autocomplete="off" autocapitalize="sentences" placeholder="Dentist Thu 3:30pm" value="' + esc(UI.qadd || '') + '">' +
+    '<button class="pill main" data-action="p-qadd">Add</button></div><div id="qprev" class="qprev">' + quickPreview(r) + '</div></section>';
+}
+
+function evWhen(e) {
+  var t = e.time ? ' &middot; ' + fmtHM(e.time) : '';
+  if (e.repeat === 'weekly') {
+    var ds = (e.days || []).slice().sort();
+    var names = ds.length === 7 ? 'day' : ds.join() === '1,2,3,4,5' ? 'weekday' : ds.join() === '0,6' ? 'weekend day' : ds.map(function (d) { return DAY_NAMES[d].slice(0, 3); }).join(', ');
+    return 'Every ' + esc(names || '(pick days)') + t;
+  }
+  if (!e.date) return 'No date yet';
+  var d = parseDateKey(e.date);
+  if (e.repeat === 'yearly') {
+    var n = daysUntil(e, new Date());
+    return 'Every year on ' + esc(d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })) + t + (n >= 0 ? ' &middot; ' + esc(relDay(n).toLowerCase()) : '');
+  }
+  return esc(fmtDate(e.date)) + t + ' &middot; ' + esc(relDay(daysBetween(new Date(), d)).toLowerCase());
+}
+
+function quickPreview(r) {
+  if (UI.qaddDone && !(UI.qadd || '').trim()) return '<p class="ok">Added: ' + esc(UI.qaddDone) + '</p>';
+  if (!r.ev && !r.problem) return '<p class="hint">Type it the way you would say it. Examples: <i>Soccer every Sat 9am</i>, <i>Grandma visits Dec 26</i>, <i>Mia\'s birthday Mar 4</i>, <i>Haircut tomorrow 3:30pm</i>.</p>';
+  if (r.problem) return '<p class="hint">' + esc(r.problem) + '</p>';
+  var e = r.ev;
+  return '<div class="evrow pre">' + icon(e.icon) + '<span><b>' + esc(e.label) + '</b><small>' + evWhen(e) +
+    (r.guessedTime ? ' <em>(add am or pm if that is wrong)</em>' : '') + '</small></span></div>';
+}
+
 function pEvents() {
-  var h = '<p class="note">Events show along the bottom of his screen on the day, and the voice reminds him beforehand. ' +
-    'Countdowns show "5 sleeps until..." for up to 100 days ahead.</p>';
-  S.events.forEach(function (e, i) {
-    var base = 'events.' + i;
-    h += '<section class="box"><div class="row wrap">' +
+  var today = dateKey(), h = quickAddBox();
+  var list = S.events.map(function (e, i) { return { e: e, i: i, n: daysUntil(e, new Date()) }; });
+  var past = list.filter(function (x) { return x.e.repeat === 'none' && x.e.date && x.e.date < today; });
+  var upcoming = list.filter(function (x) { return past.indexOf(x) < 0; })
+    .sort(function (a, b) { return (a.n < 0 ? 999 : a.n) - (b.n < 0 ? 999 : b.n) || toMin(a.e.time || '00:00') - toMin(b.e.time || '00:00'); });
+  h += '<section class="box"><h3>Coming up <small>tap one to change it</small></h3>';
+  if (!upcoming.length) h += '<p class="note">No events yet.</p>';
+  upcoming.forEach(function (x) { h += evItem(x.e, x.i); });
+  h += '</section>';
+  if (past.length) {
+    h += '<section class="box"><h3>Past <small>' + past.length + '</small></h3>';
+    past.forEach(function (x) { h += evItem(x.e, x.i); });
+    h += '<button class="pill" data-action="p-clear-past">Remove past events</button></section>';
+  }
+  var own = S.countdowns || [];
+  if (own.length) {
+    h += '<section class="box"><h3>Countdowns ' + esc(S.childName || 'he') + ' made</h3><ul class="devices">' + own.map(function (c) {
+      var when = c.kind === 'days' ? fmtDate(c.date) : c.kind === 'at' ? (c.done ? 'finished' : fmtWhen(new Date(c.endAt))) : (c.done ? 'finished' : 'ends ' + fmtClock(new Date(c.endAt)).hm + ' ' + fmtClock(new Date(c.endAt)).ap);
+      return '<li><b>' + esc(c.label || 'Countdown') + '</b>, ' + esc(when) + ' <button class="danger" data-action="p-del-cd" data-id="' + c.id + '">Remove</button></li>';
+    }).join('') + '</ul></section>';
+  }
+  return h + '<p class="note">Events show on his calendar, and the voice reminds him before ones that have a time. ' +
+    'With Countdown on, they also show on his Countdowns page.</p>';
+}
+
+function evItem(e, i) {
+  var open = UI.evOpen === e.id, base = 'events.' + i;
+  var h = '<div class="evitem' + (open ? ' open' : '') + (UI.evFlash === e.id ? ' flash' : '') + '"><button class="evrow" data-action="p-ev-open" data-id="' + e.id + '">' + icon(e.icon) +
+    '<span><b>' + esc(e.label) + '</b><small>' + evWhen(e) + '</small></span>' + icon(open ? 'x' : 'next', 'chev') + '</button>';
+  if (open) {
+    h += '<div class="row wrap">' +
       parentField('Picture', iconSel(base + '.icon', e.icon)) +
       parentField('Name', inp(base + '.label', e.label)) +
       parentField('Repeats', sel(base + '.repeat', e.repeat, [['none', 'Just once'], ['weekly', 'Every week'], ['yearly', 'Every year']])) +
       (e.repeat === 'weekly' ? '' : parentField('Date', inp(base + '.date', e.date, 'date'))) +
       parentField('Time (optional)', inp(base + '.time', e.time, 'time')) +
       parentField('Remind (min before)', inp(base + '.remindMin', e.remindMin, 'num', 'min="0" max="240" class="n"')) +
-      parentField('Countdown', chk(base + '.countdown', e.countdown)) +
-      '<button class="pill danger" data-action="p-del-event" data-i="' + i + '">Remove</button></div>' +
-      (e.repeat === 'weekly' ? dayChips('p-ev-day', e.days || [], ' data-i="' + i + '"') : '') + '</section>';
-  });
-  var own = S.countdowns || [];
-  if (own.length) {
-    h += '<section class="box"><h3>Countdowns ' + esc(S.childName || 'he') + ' made</h3><ul class="devices">' + own.map(function (c) {
-      var when = c.kind === 'days' ? fmtDate(c.date) : (c.done ? 'finished' : 'ends ' + fmtClock(new Date(c.endAt)).hm + ' ' + fmtClock(new Date(c.endAt)).ap);
-      return '<li><b>' + esc(c.label || 'Countdown') + '</b>, ' + esc(when) + ' <button class="danger" data-action="p-del-cd" data-id="' + c.id + '">Remove</button></li>';
-    }).join('') + '</ul></section>';
+      parentField('Countdown', chk(base + '.countdown', e.countdown)) + '</div>' +
+      (e.repeat === 'weekly' ? dayChips('p-ev-day', e.days || [], ' data-i="' + i + '"') : '') +
+      '<div class="row wrap"><button class="pill main" data-action="p-ev-open" data-id="' + e.id + '">Done</button>' +
+      '<button class="pill danger" data-action="p-del-event" data-i="' + i + '">Remove</button></div>';
   }
-  return h + '<div class="row wrap"><button class="pill" data-action="p-add-event" data-kind="once">Add event</button>' +
-    '<button class="pill" data-action="p-add-event" data-kind="weekly">Add weekly activity</button>' +
-    '<button class="pill" data-action="p-add-event" data-kind="birthday">Add birthday</button></div>';
+  return h + '</div>';
 }
 
 function pRewards() {
@@ -1119,7 +1234,7 @@ function renderPairPhone() {
 
 function pToday() {
   var now = new Date();
-  var h = '<section class="box today-sum"><div class="row wrap"><span class="daytype ' + dayType(now) + '">' + esc(dayTypeLabel(now)) + '</span>' +
+  var h = (IS_PHONE ? quickAddBox() : '') + '<section class="box today-sum"><div class="row wrap"><span class="daytype ' + dayType(now) + '">' + esc(dayTypeLabel(now)) + '</span>' +
     '<span class="starsum">' + icon('star', 'fill') + ' <b>' + S.stars + '</b> stars</span></div>' +
     '<p class="note">Tonight: lights out at <b>' + fmtHM(bedHM(now)) + '</b>, wake at <b>' + fmtHM(wakeHM(addDays(now, 1))) + '</b>.</p>';
   var evs = eventsToday(now), cds = countdowns(now);
@@ -1291,17 +1406,32 @@ var PARENT_ACTIONS = {
     S.schedule.breaks.push({ id: uid(), label: 'Break', from: k, to: k }); save(); render();
   },
   'p-del-break': function (el) { S.schedule.breaks.splice(+el.getAttribute('data-i'), 1); save(); render(); },
-  'p-add-event': function (el) {
-    var kind = el.getAttribute('data-kind'), k = dateKey(addDays(new Date(), 7));
-    var ev = { id: uid(), label: 'New event', icon: 'calendar', repeat: 'none', date: k, time: '', days: [], countdown: true, remindMin: 30 };
-    if (kind === 'weekly') { ev.label = 'Practice'; ev.icon = 'ball'; ev.repeat = 'weekly'; ev.days = [new Date().getDay()]; ev.time = '16:00'; ev.countdown = false; ev.date = ''; }
-    if (kind === 'birthday') { ev.label = 'My birthday'; ev.icon = 'cake'; ev.repeat = 'yearly'; ev.remindMin = 0; }
-    S.events.push(ev); save(); render();
-  },
   'p-del-event': function (el) {
     var i = +el.getAttribute('data-i');
     if (!confirm('Remove "' + S.events[i].label + '"?')) return;
-    S.events.splice(i, 1); save(); render();
+    S.events.splice(i, 1); UI.evOpen = null; save(); render();
+  },
+  'p-qadd': function () {
+    var box = document.getElementById('qadd');
+    if (box) UI.qadd = box.value;
+    var r = parseQuickAdd(UI.qadd || '');
+    if (!r.ev) { var pv = document.getElementById('qprev'); if (pv) pv.innerHTML = '<p class="hint bad">' + esc(r.problem || 'Type an event first.') + '</p>'; return; }
+    var ev = r.ev; ev.id = uid();
+    S.events.push(ev);
+    UI.qadd = ''; UI.qaddDone = ev.label + ', ' + evWhen(ev).replace(/&middot;/g, '·'); UI.evFlash = ev.id;
+    save(); log('event', 'added "' + ev.label + '"');
+    if (box) box.blur();
+    render();
+    setTimeout(function () { UI.qaddDone = null; UI.evFlash = null; }, 6000);
+  },
+  'p-ev-open': function (el) {
+    var id = el.getAttribute('data-id');
+    UI.evOpen = UI.evOpen === id ? null : id; render();
+  },
+  'p-clear-past': function () {
+    var k = dateKey(), n = S.events.filter(function (e) { return e.repeat === 'none' && e.date && e.date < k; }).length;
+    if (!n || !confirm('Remove ' + n + ' past ' + (n === 1 ? 'event' : 'events') + '?')) return;
+    S.events = S.events.filter(function (e) { return !(e.repeat === 'none' && e.date && e.date < k); }); save(); render();
   },
   'p-ev-day': function (el) {
     var e = S.events[+el.getAttribute('data-i')], d = +el.getAttribute('data-d');
@@ -1366,6 +1496,15 @@ document.addEventListener('click', function (e) {
 
 document.addEventListener('input', function (e) {
   if (e.target.id === 'cdname' && UI.cdDraft) UI.cdDraft.label = e.target.value;
+  if (e.target.id === 'qadd') {
+    UI.qadd = e.target.value; UI.qaddDone = null;
+    var pv = document.getElementById('qprev');
+    if (pv) pv.innerHTML = quickPreview(parseQuickAdd(UI.qadd));
+  }
+});
+
+document.addEventListener('keydown', function (e) {
+  if (e.target.id === 'qadd' && e.key === 'Enter') { e.preventDefault(); PARENT_ACTIONS['p-qadd'](); }
 });
 
 document.addEventListener('change', function (e) {
