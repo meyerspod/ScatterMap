@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.6.1';
+var VERSION = '0.6.2';
 var SCHEMA = 2;
 var STORE_KEY = 'buddy.v1';
 
@@ -242,8 +242,8 @@ function nextRoutine(d) {
 }
 
 // ---------- Google Calendar ----------
-// A small script in the family's Google account (tools/google-calendar.gs) serves only the
-// events tagged #buddy or #countdown. Each device fetches it every 15 minutes and keeps a copy.
+// A small script in his Google account (tools/google-calendar.gs) serves the events on his
+// calendar. Each device fetches it every 15 minutes and keeps a copy.
 
 var GCAL_EVERY = 15 * 60000;
 var GCAL = (function () {
@@ -287,7 +287,7 @@ function gcalFetch(force) {
           time: x.time || '', countdown: !!x.countdown, remindMin: 0, g: true };
       }) };
       gcalSave();
-      if (before !== JSON.stringify(GCAL.events)) log('calendar', 'Google Calendar: ' + GCAL.events.length + ' tagged events');
+      if (before !== JSON.stringify(GCAL.events)) log('calendar', 'Google Calendar: ' + GCAL.events.length + ' events');
       requestRender();
     })
     .catch(function (err) {
@@ -302,12 +302,12 @@ function gcalFetch(force) {
 function pGoogle() {
   var url = gcalUrl(), ok = url && GCAL.url === url && !GCAL.error && GCAL.at;
   var h = '<section class="box"><h3>Google Calendar</h3>' +
-    '<p class="note">Add <b>#buddy</b> to an event\'s title or notes in your family calendar to show it on his calendar. ' +
-    'Use <b>#countdown</b> instead to also give it a countdown. These events never get a spoken reminder.</p>' +
+    '<p class="note">Everything on his Google calendar shows on his iPad. Invite his address as a guest to add an event. ' +
+    'Put <b>#countdown</b> in an event\'s title or notes to also give it a countdown. These events never get a spoken reminder.</p>' +
     parentField('Buddy script link', '<input class="wide" data-bind="gcal.url" data-type="text" placeholder="https://script.google.com/macros/s/.../exec?key=..." value="' + esc(url) + '">');
   if (url) {
     h += '<p class="note">' + (GCAL.error && GCAL.url === url ? '<span class="err">' + esc(GCAL.error) + '</span>' :
-      ok ? 'Checked ' + esc(fmtStamp(GCAL.at)) + ': ' + GCAL.events.length + ' tagged ' + (GCAL.events.length === 1 ? 'event' : 'events') + '. It checks again every 15 minutes.' : 'Checking...') +
+      ok ? 'Checked ' + esc(fmtStamp(GCAL.at)) + ': ' + GCAL.events.length + ' upcoming ' + (GCAL.events.length === 1 ? 'event' : 'events') + '. It checks again every 15 minutes.' : 'Checking...') +
       ' <button class="pill" data-action="p-gcal-now">Check now</button></p>';
     var today = dateKey(), up = GCAL.url === url ? GCAL.events.filter(function (e) { return (e.end || e.date) >= today; }).slice(0, 15) : [];
     up.forEach(function (e) {

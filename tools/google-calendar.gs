@@ -1,21 +1,21 @@
 /*
  * Buddy: Google Calendar link
  *
- * Runs in your own Google account at script.google.com. It reads ONE calendar and hands
- * Buddy only the events tagged #buddy or #countdown. Nothing else ever leaves your account.
+ * Runs at script.google.com, signed in as HIS Google account. It reads his calendar and hands
+ * Buddy the events on it through a private link. Invite his address as a guest to any event
+ * and it shows on his iPad.
  *
- *   #buddy      in an event's title or notes: shows on his calendar
- *   #countdown  in an event's title or notes: shows on his calendar AND gets a countdown
+ *   #countdown  in an event's title or notes: also gets a countdown on his Countdowns page
  *
  * Setup (about 10 minutes, see README "Google Calendar"):
- *   1. Paste this whole file into a new project at script.google.com.
- *   2. Put your calendar's ID in CALENDAR_ID below (or leave 'primary' for your main calendar).
- *   3. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone. Deploy.
- *   4. Run the function showBuddyLink (pick it at the top, press Run) and copy the link it logs.
- *   5. In Buddy on your phone: Events tab > Google Calendar, paste the link.
+ *   1. Signed in as his account, paste this whole file into a new project at script.google.com.
+ *   2. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone. Deploy.
+ *   3. Run the function showBuddyLink (pick it at the top, press Run) and copy the link it logs.
+ *   4. In Buddy on your phone: Events tab > Google Calendar, paste the link.
  */
 
-var CALENDAR_ID = 'primary';
+var CALENDAR_ID = 'primary';   // his main calendar
+var ONLY_TAGGED = false;       // true: only events with #buddy or #countdown in the title or notes
 var DAYS_BACK = 1;      // include yesterday so multi-day events that started already still show
 var DAYS_AHEAD = 365;   // how far ahead to look
 
@@ -25,7 +25,7 @@ function showBuddyLink() {
   if (!url) throw new Error('Deploy it as a web app first (Deploy > New deployment > Web app), then run this again.');
   Logger.log('Paste this link into Buddy (Events tab > Google Calendar):\n' + url + '?key=' + buddyKey_());
   var test = buddyEvents_();
-  Logger.log('Right now it would send ' + test.length + ' tagged event(s)' + (test.length ? ', starting with: ' + test[0].title + ' on ' + test[0].date : '.'));
+  Logger.log('Right now it would send ' + test.length + ' event(s)' + (test.length ? ', starting with: ' + test[0].title + ' on ' + test[0].date : '.'));
 }
 
 // Run this if the link ever gets out. The old link stops working; paste the new one into Buddy.
@@ -67,7 +67,9 @@ function buddyEvents_() {
     var title = ev.getTitle() || '', notes = (ev.getDescription() || '').replace(/<[^>]*>/g, ' ');
     var text = title + ' ' + notes;
     var countdown = /#countdown\b/i.test(text);
-    if (!countdown && !/#buddy\b/i.test(text)) return;
+    if (ONLY_TAGGED && !countdown && !/#buddy\b/i.test(text)) return;
+    // Skip invitations someone declined on his account. Unanswered invitations still show.
+    try { if (ev.getMyStatus() === CalendarApp.GuestStatus.NO) return; } catch (e) { /* not available on some events */ }
     var item = {
       id: ev.getId() + '_' + ev.getStartTime().getTime(),
       title: title.replace(/#(buddy|countdown)\b/gi, '').replace(/\s+/g, ' ').trim() || 'Event',
