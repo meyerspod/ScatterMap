@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.5.0';
+var VERSION = '0.6.0';
 var SCHEMA = 2;
 var STORE_KEY = 'buddy.v1';
 
@@ -50,6 +50,7 @@ var DEFAULTS = {
   events: [],
   // Countdowns he makes himself: { id, icon, label, kind: 'days' | 'minutes', date | startAt + endAt }.
   countdowns: [],
+  gcal: { url: '' },
   sleep: {
     school: { wake: '07:00', bedtime: '20:00' },
     off: { wake: '08:00', bedtime: '20:30' },
@@ -240,10 +241,90 @@ function nextRoutine(d) {
     .sort(function (a, b) { return toMin(a.start) - toMin(b.start); })[0] || null;
 }
 
+// ---------- Google Calendar ----------
+// A small script in the family's Google account (tools/google-calendar.gs) serves only the
+// events tagged #buddy or #countdown. Each device fetches it every 15 minutes and keeps a copy.
+
+var GCAL_EVERY = 15 * 60000;
+var GCAL = (function () {
+  try { var g = JSON.parse(localStorage.getItem('buddy.gcal') || 'null'); if (g && g.events) return g; } catch (e) { /* ignore */ }
+  return { url: '', at: 0, tried: 0, events: [], error: '' };
+})();
+var gcalBusy = false;
+
+function gcalUrl() { return String((S.gcal && S.gcal.url) || '').trim(); }
+function allEvents() { return gcalUrl() && GCAL.url === gcalUrl() ? S.events.concat(GCAL.events) : S.events; }
+function gcalSave() { try { localStorage.setItem('buddy.gcal', JSON.stringify(GCAL)); } catch (e) { /* ignore */ } }
+
+function gcalJsonp(url) {
+  return new Promise(function (resolve, reject) {
+    var name = 'buddyGcal' + Date.now(), tag = document.createElement('script');
+    var timer = setTimeout(function () { done(); reject(new Error('Google did not answer.')); }, 20000);
+    function done() { clearTimeout(timer); delete window[name]; tag.remove(); }
+    window[name] = function (data) { done(); resolve(data); };
+    tag.onerror = function () { done(); reject(new Error('Could not reach the link.')); };
+    tag.src = url + '&callback=' + name;
+    document.head.appendChild(tag);
+  });
+}
+
+function gcalFetch(force) {
+  var url = gcalUrl();
+  if (!url) { if (GCAL.events.length || GCAL.url) { GCAL = { url: '', at: 0, tried: 0, events: [], error: '' }; gcalSave(); requestRender(); } return; }
+  if (gcalBusy || !navigator.onLine && !force) return;
+  // Check every 15 minutes; after a failure, try again in 5.
+  if (!force && GCAL.url === url && Date.now() - Math.max(GCAL.at, GCAL.tried - 10 * 60000) < GCAL_EVERY) return;
+  if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) { GCAL.url = url; GCAL.error = 'That does not look like the Buddy script link. It starts with https://script.google.com/'; GCAL.tried = Date.now(); requestRender(); return; }
+  gcalBusy = true; GCAL.tried = Date.now();
+  var full = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + Date.now();
+  fetch(full, { redirect: 'follow' }).then(function (r) { return r.json(); })
+    .catch(function () { return gcalJsonp(full); })
+    .then(function (data) {
+      if (!data || data.error || !data.events) throw new Error((data && data.error) || 'The link did not send any events.');
+      var before = JSON.stringify(GCAL.events);
+      GCAL = { url: url, at: Date.now(), tried: Date.now(), error: '', events: data.events.map(function (x) {
+        return { id: 'g-' + x.id, label: x.title, icon: window.pickIcon ? pickIcon(x.title) : 'calendar', repeat: 'none', date: x.date, end: x.end || '',
+          time: x.time || '', countdown: !!x.countdown, remindMin: 0, g: true };
+      }) };
+      gcalSave();
+      if (before !== JSON.stringify(GCAL.events)) log('calendar', 'Google Calendar: ' + GCAL.events.length + ' tagged events');
+      requestRender();
+    })
+    .catch(function (err) {
+      var first = !GCAL.error;
+      GCAL.url = url; GCAL.error = String(err && err.message || err); gcalSave();
+      if (first) log('calendar', 'Google Calendar problem: ' + GCAL.error);
+      requestRender();
+    })
+    .then(function () { gcalBusy = false; });
+}
+
+function pGoogle() {
+  var url = gcalUrl(), ok = url && GCAL.url === url && !GCAL.error && GCAL.at;
+  var h = '<section class="box"><h3>Google Calendar</h3>' +
+    '<p class="note">Add <b>#buddy</b> to an event\'s title or notes in your family calendar to show it on his calendar. ' +
+    'Use <b>#countdown</b> instead to also give it a countdown. These events never get a spoken reminder.</p>' +
+    parentField('Buddy script link', '<input class="wide" data-bind="gcal.url" data-type="text" placeholder="https://script.google.com/macros/s/.../exec?key=..." value="' + esc(url) + '">');
+  if (url) {
+    h += '<p class="note">' + (GCAL.error && GCAL.url === url ? '<span class="err">' + esc(GCAL.error) + '</span>' :
+      ok ? 'Checked ' + esc(fmtStamp(GCAL.at)) + ': ' + GCAL.events.length + ' tagged ' + (GCAL.events.length === 1 ? 'event' : 'events') + '. It checks again every 15 minutes.' : 'Checking...') +
+      ' <button class="pill" data-action="p-gcal-now">Check now</button></p>';
+    var today = dateKey(), up = GCAL.url === url ? GCAL.events.filter(function (e) { return (e.end || e.date) >= today; }).slice(0, 15) : [];
+    up.forEach(function (e) {
+      h += '<div class="evrow ro">' + icon(e.icon) + '<span><b>' + esc(e.label) + (e.countdown ? ' <em class="tag">countdown</em>' : '') + '</b><small>' +
+        esc(fmtDate(e.date)) + (e.end ? ' to ' + esc(fmtDate(e.end)) : '') + (e.time ? ' &middot; ' + fmtHM(e.time) : '') + '</small></span></div>';
+    });
+  } else {
+    h += '<p class="note">Not connected. Setup steps are in the <a href="https://github.com/meyerspod/iPad-Hack/blob/claude/gracious-euler-7kcj9t/README.md#google-calendar" target="_blank" rel="noopener">README</a>.</p>';
+  }
+  return h + '</section>';
+}
+
 // ---------- events and countdowns ----------
 
 function occursOn(ev, d) {
   var k = dateKey(d);
+  if (ev.end && ev.date && ev.repeat === 'none') return k >= ev.date && k <= ev.end;
   if (ev.repeat === 'weekly') return (ev.days || []).indexOf(d.getDay()) >= 0 && (!ev.date || k >= ev.date);
   if (!ev.date) return false;
   if (ev.repeat === 'yearly') return ev.date.slice(5) === k.slice(5);
@@ -255,7 +336,7 @@ function daysUntil(ev, d) {
 }
 function eventsToday(d) {
   d = d || new Date();
-  return S.events.filter(function (e) { return occursOn(e, d); })
+  return allEvents().filter(function (e) { return occursOn(e, d); })
     .sort(function (a, b) { return toMin(a.time || '00:00') - toMin(b.time || '00:00'); });
 }
 function isTimed(c) { return c.kind === 'minutes' || c.kind === 'at'; }
@@ -264,7 +345,7 @@ function countdowns(d) {
   d = d || new Date();
   var own = (S.countdowns || []).filter(function (c) { return c.kind === 'days' || c.kind === 'at'; })
     .map(function (c) { return { ev: { label: c.label || 'your countdown', icon: c.icon }, n: Math.round((parseDateKey(cdDateKey(c)) - parseDateKey(dateKey(d))) / 86400000) }; });
-  return S.events.filter(function (e) { return e.countdown; })
+  return allEvents().filter(function (e) { return e.countdown; })
     .map(function (e) { return { ev: e, n: daysUntil(e, d) }; }).concat(own)
     .filter(function (x) { return x.n > 0 && x.n <= 100; })
     .sort(function (a, b) { return a.n - b.n; }).slice(0, 3);
@@ -482,7 +563,7 @@ function daysBetween(a, b) {
 // Events and his own day countdowns that land on date d.
 function itemsOn(d) {
   var k = dateKey(d);
-  var out = S.events.filter(function (e) { return occursOn(e, d); }).map(function (e) {
+  var out = allEvents().filter(function (e) { return occursOn(e, d); }).map(function (e) {
     return { icon: e.icon, label: e.label, time: e.time || '' };
   });
   (S.countdowns || []).forEach(function (c) {
@@ -546,7 +627,7 @@ function allCountdowns() {
     else if (c.kind === 'at') out.push({ c: c, own: true, sort: Math.max(0, c.endAt - now) / 86400000 - 0.5 });
     else { var n = daysBetween(today, parseDateKey(c.date)); if (n >= 0) out.push({ c: c, own: true, n: n, sort: n }); }
   });
-  S.events.forEach(function (e) {
+  allEvents().forEach(function (e) {
     if (!e.countdown) return;
     var n = daysUntil(e, today);
     if (n >= 0 && n <= 365) out.push({ c: { id: 'ev-' + e.id, icon: e.icon, label: e.label, kind: 'days' }, own: false, n: n, sort: n });
@@ -1170,6 +1251,7 @@ function pEvents() {
       return '<li><b>' + esc(c.label || 'Countdown') + '</b>, ' + esc(when) + ' <button class="danger" data-action="p-del-cd" data-id="' + c.id + '">Remove</button></li>';
     }).join('') + '</ul></section>';
   }
+  h += pGoogle();
   return h + '<p class="note">Events show on his calendar, and the voice reminds him before ones that have a time. ' +
     'With Countdown on, they also show on his Countdowns page.</p>';
 }
@@ -1428,6 +1510,7 @@ var PARENT_ACTIONS = {
     var id = el.getAttribute('data-id');
     UI.evOpen = UI.evOpen === id ? null : id; render();
   },
+  'p-gcal-now': function () { gcalFetch(true); render(); },
   'p-clear-past': function () {
     var k = dateKey(), n = S.events.filter(function (e) { return e.repeat === 'none' && e.date && e.date < k; }).length;
     if (!n || !confirm('Remove ' + n + ' past ' + (n === 1 ? 'event' : 'events') + '?')) return;
@@ -1553,7 +1636,7 @@ if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = function () {
 function eventReminders() {
   var now = nowMin(), k = dateKey();
   eventsToday().forEach(function (e) {
-    if (!e.time) return;
+    if (!e.time || e.g) return; // Google events stay quiet
     var until = toMin(e.time) - now;
     var rm = +e.remindMin || 0;
     if (rm > 0 && until > 0 && until <= rm && !UI.spoken[k + e.id + 'soon']) {
@@ -1572,6 +1655,7 @@ function eventReminders() {
 
 function tick() {
   var newDay = ensureToday();
+  gcalFetch(false);
   var m = mode();
   if (m !== UI.lastMode) {
     var prev = UI.lastMode;

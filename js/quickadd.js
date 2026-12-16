@@ -138,8 +138,7 @@
     // A date that already went by this year means next year.
     if (date && !yearGiven && repeat === 'none' && date < today) date.setFullYear(date.getFullYear() + 1);
 
-    var pic = 'calendar';
-    for (var i = 0; i < ICON_WORDS.length; i++) if (ICON_WORDS[i][0].test(low)) { pic = ICON_WORDS[i][1]; break; }
+    var pic = pickIcon(low);
 
     if (!String(text || '').trim()) return { ev: null, problem: '' };
     var problem = '';
@@ -156,5 +155,12 @@
     return { ev: problem ? null : ev, draft: ev, problem: problem, guessedTime: guessedTime };
   }
 
+  function pickIcon(text) {
+    var low = String(text || '').toLowerCase();
+    for (var i = 0; i < ICON_WORDS.length; i++) if (ICON_WORDS[i][0].test(low)) return ICON_WORDS[i][1];
+    return 'calendar';
+  }
+
   window.parseQuickAdd = parseQuickAdd;
+  window.pickIcon = pickIcon;
 })();

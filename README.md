@@ -16,6 +16,7 @@ It is a plain web page with no build step and no server. All data stays on the i
 - **Calendar:** a month view. School days and days off are coloured differently, and events show as small pictures. Tap a day to see what is on it and how many sleeps away it is.
 - **Countdowns:** he can make his own, for big things ("10 sleeps until Trip to Grandma") small ones ("15 minutes until the park"), or a set day and time ("Saturday 4:30 PM"), which shows a live countdown like "2 days and 10:09:57". Minute countdowns tick down live and celebrate when they finish. Grown-up events also show here as countdowns he can see but not remove. Events can happen once, every week or every year, and get a spoken reminder beforehand.
 - **Quick add for events:** on the phone, type an event the way you would say it ("Soccer every Sat 9am", "Dentist Thu 3:30pm", "Mia's birthday Mar 4") and tap Add. A preview shows how it was read before you add it, and it picks a picture from the words. Tap any event in the list to change it.
+- **Google Calendar:** events in your family Google calendar tagged #buddy show on his calendar; tagged #countdown they also get a countdown. See below.
 - **Phone sync:** change settings, check off tasks, give rewards and see the iPad's activity log from your phone. Uses Firebase (free) once it is set up, see below.
 - **Grown-up settings:** hold the top-left corner of the screen for 3 seconds (or tap it 5 times quickly), then enter the code (starts as **1234**, change it under General).
 
@@ -28,11 +29,13 @@ It is a plain web page with no build step and no server. All data stays on the i
 | `js/app.js` | Everything the app does |
 | `js/sound.js` | Sleep sounds, alarm and chimes (generated in code, no audio files) |
 | `js/icons.js` | The picture icons |
+| `js/quickadd.js` | Reads typed events like "Soccer every Sat 9am" |
 | `sw.js` | Keeps a copy on the iPad so it opens without Wi-Fi |
 | `js/sync.js` | Phone sync through Firebase |
 | `js/firebase-config.js` | Your Firebase project's web config (empty until set up) |
 | `js/vendor/firebase.js` | The Firebase library, bundled (generated, do not edit) |
 | `firestore.rules` | Security rules: only paired devices can read or change your data |
+| `tools/google-calendar.gs` | The Google Calendar script you paste into script.google.com |
 | `tools/` | Rebuilds the Firebase bundle and runs the sync tests locally |
 
 To try it on a computer: run `python3 -m http.server` in this folder and open http://localhost:8000.
@@ -95,6 +98,28 @@ npm run test:rules         # security rule checks, in another
 ```
 
 Then open `http://127.0.0.1:8000/?emulator` (iPad) and `http://127.0.0.1:8000/?emulator&phone` (phone) with the app served from the repo root.
+
+## Google Calendar
+
+Buddy can show events from your family Google calendar. Only events you tag are copied:
+
+- **#buddy** in the title or notes: shows on his calendar (and on the Today screen that day).
+- **#countdown** in the title or notes: shows on his calendar and gets a countdown card.
+
+Tags are removed from the name he sees, so "Soccer #buddy" shows as "Soccer". Google events never get a spoken reminder. Buddy checks for changes every 15 minutes.
+
+How it works: a small script runs inside your own Google account and hands out only the tagged events, through a private link. Your calendar stays private and nothing else leaves your account. The link is stored in your Buddy household (Firebase), not in this repo.
+
+Setup, once, on your Mac:
+
+1. **Find the calendar ID.** In Google Calendar on the web, click the gear, then Settings. Under "Settings for my calendars" click the family calendar, scroll to "Integrate calendar" and copy the **Calendar ID** (it looks like `abc123...@group.calendar.google.com`). If the family calendar is your main calendar, you can skip this and use `primary`.
+2. **Make the script.** Go to [script.google.com](https://script.google.com), click **New project**, and name it "Buddy calendar". Delete what is in the editor and paste in everything from [tools/google-calendar.gs](tools/google-calendar.gs) (open it on GitHub and click the copy button). Replace `'primary'` on the `CALENDAR_ID` line with your calendar ID in quotes, if needed. Click the save icon.
+3. **Deploy it.** Click **Deploy**, then **New deployment**. Click the gear next to "Select type" and pick **Web app**. Set **Execute as: Me** and **Who has access: Anyone**. Click **Deploy**.
+4. **Allow it.** Google asks you to authorize. Pick your account. You will see "Google hasn't verified this app": that is normal for a script you wrote yourself. Click **Advanced**, then **Go to Buddy calendar**, then **Allow**. Google's wording says it can manage your calendars because that is how it describes calendar access; this script only reads.
+5. **Get the link.** Back in the editor, pick **showBuddyLink** in the function menu at the top and click **Run**. The log at the bottom shows a link ending in `?key=...` and how many tagged events it found. Copy the link.
+6. **Paste it into Buddy.** In Buddy on your phone: Events tab, Google Calendar, paste the link. It should say "Checked ...: N tagged events" within a few seconds. The iPad picks up the link through sync.
+
+If the link ever gets out, run **makeNewBuddyKey** in the script and paste the new link into Buddy; the old one stops working. If you change the script later, use **Deploy, Manage deployments**, the pencil, Version: **New version**, so the link keeps working with the new code.
 
 ## Locking it down (after testing)
 

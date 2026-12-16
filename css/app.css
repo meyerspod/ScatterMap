@@ -422,3 +422,8 @@ body.mode-day #screen { padding-bottom: 0; }
 .ampm { display: flex; margin-left: 14px; border-radius: 14px; overflow: hidden; }
 .ampm button { font-size: 22px; font-weight: 800; padding: 14px 16px; background: #f1f5f9; }
 .ampm button.on { background: #1e293b; color: #fff; }
+
+/* ---------- 0.6: Google Calendar ---------- */
+.f input.wide { width: 100%; font-size: 15px; }
+.evrow.ro { border-top: 1px solid #f1f5f9; border-radius: 0; }
+.evrow .tag { font-style: normal; font-size: 12px; font-weight: 800; color: #6366f1; background: #eef2ff; padding: 2px 8px; border-radius: 99px; vertical-align: middle; }
