@@ -13,8 +13,9 @@
  * Setup (about 10 minutes, see README "Google Calendar"):
  *   1. Signed in as his account, paste this whole file into a new project at script.google.com.
  *   2. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone. Deploy.
- *   3. Run the function showScatterMapLink (pick it at the top, press Run) and copy the link it logs.
- *   4. In ScatterMap on your phone: Events tab > Google Calendar, paste the link.
+ *   3. Run the function showScatterMapLink (pick it at the top, press Run). It logs his private key.
+ *   4. Deploy > Manage deployments, copy the Web app URL (it ends in /exec) and add ?key= and the key.
+ *   5. In ScatterMap on your phone: Events tab > Google Calendar, paste that link.
  */
 
 var CALENDAR_ID = 'primary';   // his main calendar
@@ -22,11 +23,16 @@ var ONLY_TAGGED = false;       // true: only events with #scattermap or #countdo
 var DAYS_BACK = 1;      // include yesterday so multi-day events that started already still show
 var DAYS_AHEAD = 365;   // how far ahead to look
 
-// Run this once after deploying. It makes a private key and logs the link to paste into ScatterMap.
+// Run this once after deploying. It makes a private key and logs it, with how to build the link.
+// (It does not guess the link: Google's ScriptApp.getService().getUrl() often gives the /dev test
+// link, which only works signed in as him, so the phone and iPad cannot open it.)
 function showScatterMapLink() {
-  var url = ScriptApp.getService().getUrl();
-  if (!url) throw new Error('Deploy it as a web app first (Deploy > New deployment > Web app), then run this again.');
-  Logger.log('Paste this link into ScatterMap (Events tab > Google Calendar):\n' + url + '?key=' + scattermapKey_());
+  var key = scattermapKey_();
+  Logger.log('His private key: ' + key);
+  Logger.log('The link for ScatterMap: click Deploy, then Manage deployments, and copy the Web app URL ' +
+    '(it ends in /exec). Add ?key=' + key + ' to the end, so it looks like\n' +
+    'https://script.google.com/macros/s/.../exec?key=' + key + '\n' +
+    'Paste that into ScatterMap (Events tab > Google Calendar).');
   var test = scattermapEvents_();
   Logger.log('Right now it would send ' + test.length + ' event(s)' + (test.length ? ', starting with: ' + test[0].title + ' on ' + test[0].date : '.'));
 }

@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.9.2';
+var VERSION = '0.9.3';
 var SCHEMA = 2;
 var STORE_KEY = 'scattermap.v1';
 
@@ -276,7 +276,7 @@ function gcalJsonp(url) {
     var timer = setTimeout(function () { done(); reject(new Error('Google did not answer.')); }, 20000);
     function done() { clearTimeout(timer); delete window[name]; tag.remove(); }
     window[name] = function (data) { done(); resolve(data); };
-    tag.onerror = function () { done(); reject(new Error('Could not reach the link.')); };
+    tag.onerror = function () { done(); reject(new Error('Google would not open that link. Open it in Safari to see what Google says.')); };
     tag.src = url + '&callback=' + name;
     document.head.appendChild(tag);
   });
@@ -289,6 +289,7 @@ function gcalFetch(force) {
   // Check every 15 minutes; after a failure, try again in 5.
   if (!force && GCAL.url === url && Date.now() - Math.max(GCAL.at, GCAL.tried - 10 * 60000) < GCAL_EVERY) return;
   if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) { GCAL.url = url; GCAL.error = 'That does not look like the ScatterMap script link. It starts with https://script.google.com/'; GCAL.tried = Date.now(); requestRender(); return; }
+  if (/\/dev(\?|$)/.test(url)) { GCAL.url = url; GCAL.error = 'That is the script\'s test link (it has /dev in it), which only works signed in as him. In the script, click Deploy, then Manage deployments, and copy the Web app URL (it ends in /exec). Add ?key= and his key to the end. Steps are in the README.'; GCAL.tried = Date.now(); requestRender(); return; }
   gcalBusy = true; GCAL.tried = Date.now();
   var full = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + Date.now();
   fetch(full, { redirect: 'follow' }).then(function (r) { return r.json(); })
