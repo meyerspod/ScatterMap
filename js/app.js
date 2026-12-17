@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.9.0';
+var VERSION = '0.9.1';
 var SCHEMA = 2;
 var STORE_KEY = 'scattermap.v1';
 
