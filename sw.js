@@ -1,7 +1,7 @@
 // Keeps a copy of the app on the device so it still opens if the Wi-Fi drops.
 // Network first: when online you always get the newest version.
 // Bump CACHE whenever the app changes so devices pick up the new copy.
-var CACHE = 'scattermap-v18';
+var CACHE = 'scattermap-v19';
 var FILES = ['./', 'index.html', 'css/app.css', 'js/icons.js', 'js/sound.js', 'js/quickadd.js', 'js/weather.js', 'js/app.js', 'js/sync.js', 'js/firebase-config.js', 'js/vendor/firebase.js', 'manifest.webmanifest', 'img/icon-180.png', 'img/icon-512.png', 'img/logo.svg'];
 
 self.addEventListener('install', function (e) {

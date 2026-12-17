@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.9.3';
+var VERSION = '0.9.4';
 var SCHEMA = 2;
 var STORE_KEY = 'scattermap.v1';
 
@@ -61,7 +61,8 @@ var DEFAULTS = {
   events: [],
   // Countdowns he makes himself: { id, icon, label, kind: 'days' | 'minutes', date | startAt + endAt }.
   countdowns: [],
-  // allCountdowns: every Google Calendar event gets a countdown (#nocountdown in a title skips one).
+  // allCountdowns: every event gets a countdown (#nocountdown in a Google event's title skips one).
+  // It sits under gcal because it started as a Google Calendar setting.
   gcal: { url: '', allCountdowns: true },
   // Weather: the place (rounded to about a kilometer) and F or C.
   weather: { place: '', lat: null, lon: null, unit: 'F' },
@@ -301,7 +302,7 @@ function gcalFetch(force) {
         var title = String(x.title || ''), nocd = /#nocountdown\b/i.test(title);
         title = title.replace(/#nocountdown\b/gi, '').replace(/\s+/g, ' ').trim() || 'Event';
         return { id: 'g-' + x.id, label: title, icon: window.pickIcon ? pickIcon(title) : 'calendar', repeat: 'none', date: x.date, end: x.end || '',
-          time: x.time || '', countdown: !!x.countdown, nocd: nocd, remindMin: 0, g: true };
+          time: x.time || '', countdown: !!x.countdown, nocd: nocd, g: true };
       }) };
       gcalSave();
       if (before !== JSON.stringify(GCAL.events)) log('calendar', 'Google Calendar: ' + GCAL.events.length + ' events');
@@ -320,9 +321,8 @@ function pGoogle() {
   var url = gcalUrl(), ok = url && GCAL.url === url && !GCAL.error && GCAL.at;
   var h = '<section class="box"><h3>Google Calendar</h3>' +
     '<p class="note">Everything on his Google calendar shows on his iPad. Invite his address as a guest to add an event. ' +
-    (S.gcal.allCountdowns !== false ? 'Each event also gets a countdown on his Countdowns page (just the next one, for repeating events). Put <b>#nocountdown</b> in a title to skip one. ' :
-      'Put <b>#countdown</b> in an event\'s title or notes to give it a countdown. ') + 'These events never get a spoken reminder.</p>' +
-    parentField('Countdown for every event', chk('gcal.allCountdowns', S.gcal.allCountdowns !== false)) +
+    (S.gcal.allCountdowns !== false ? 'Put <b>#nocountdown</b> in a title to leave one off his Countdowns page.' :
+      'Put <b>#countdown</b> in an event\'s title or notes to give it a countdown.') + '</p>' +
     parentField('ScatterMap script link', '<input class="wide" data-bind="gcal.url" data-type="text" placeholder="https://script.google.com/macros/s/.../exec?key=..." value="' + esc(url) + '">');
   if (url) {
     h += '<p class="note">' + (GCAL.error && GCAL.url === url ? '<span class="err">' + esc(GCAL.error) + '</span>' :
@@ -369,10 +369,10 @@ function countdowns(d) {
     .filter(function (x) { return x.n > 0 && x.n <= 100; })
     .sort(function (a, b) { return a.n - b.n; }).slice(0, 3);
 }
-// Events from his Google calendar all get a countdown, unless that is turned off on the phone
-// or the title has #nocountdown. Events added in ScatterMap have their own Countdown switch.
+// Every event gets a countdown, from his Google calendar or added here, unless "Countdown for
+// every event" is off on the phone or the title has #nocountdown. With it off, only events
+// with their own Countdown switch on (or #countdown on Google) get one.
 function hasCountdown(e) {
-  if (!e.g) return !!e.countdown;
   if (e.countdown) return true;
   return S.gcal.allCountdowns !== false && !e.nocd && !/#nocountdown\b/i.test(e.label || '');
 }
@@ -1327,9 +1327,11 @@ function pEvents() {
       return '<li><b>' + esc(c.label || 'Countdown') + '</b>, ' + esc(when) + ' <button class="danger" data-action="p-del-cd" data-id="' + c.id + '">Remove</button></li>';
     }).join('') + '</ul></section>';
   }
-  h += pGoogle();
-  return h + '<p class="note">Events show on his calendar, and the voice reminds him before ones that have a time. ' +
-    'With Countdown on, they also show on his Countdowns page.</p>';
+  var all = S.gcal.allCountdowns !== false;
+  h += '<section class="box"><h3>Countdowns</h3>' + parentField('Countdown for every event', chk('gcal.allCountdowns', all)) +
+    '<p class="note">' + (all ? 'Every event, added here or on his Google calendar, gets a countdown on his Countdowns page (just the next one, for repeating events).' :
+      'Only events with their own Countdown switch on (tap an event) get a countdown.') + ' Events never play a sound or speak.</p></section>';
+  return h + pGoogle();
 }
 
 function evItem(e, i) {
@@ -1343,8 +1345,7 @@ function evItem(e, i) {
       parentField('Repeats', sel(base + '.repeat', e.repeat, [['none', 'Just once'], ['weekly', 'Every week'], ['yearly', 'Every year']])) +
       (e.repeat === 'weekly' ? '' : parentField('Date', inp(base + '.date', e.date, 'date'))) +
       parentField('Time (optional)', inp(base + '.time', e.time, 'time')) +
-      parentField('Remind (min before)', inp(base + '.remindMin', e.remindMin, 'num', 'min="0" max="240" class="n"')) +
-      parentField('Countdown', chk(base + '.countdown', e.countdown)) + '</div>' +
+      (S.gcal.allCountdowns !== false ? '' : parentField('Countdown', chk(base + '.countdown', e.countdown))) + '</div>' +
       (e.repeat === 'weekly' ? dayChips('p-ev-day', e.days || [], ' data-i="' + i + '"') : '') +
       '<div class="row wrap"><button class="pill main" data-action="p-ev-open" data-id="' + e.id + '">Done</button>' +
       '<button class="pill danger" data-action="p-del-event" data-i="' + i + '">Remove</button></div>';
@@ -1713,26 +1714,6 @@ if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = function () {
 
 // ---------- main loop ----------
 
-function eventReminders() {
-  var now = nowMin(), k = dateKey();
-  eventsToday().forEach(function (e) {
-    if (!e.time || e.g) return; // Google events stay quiet
-    var until = toMin(e.time) - now;
-    var rm = +e.remindMin || 0;
-    if (rm > 0 && until > 0 && until <= rm && !UI.spoken[k + e.id + 'soon']) {
-      UI.spoken[k + e.id + 'soon'] = true;
-      var mins = Math.round(until);
-      say(e.label + ' is in ' + mins + (mins === 1 ? ' minute.' : ' minutes.'));
-      log('event', e.label + ' reminder');
-    }
-    if (until <= 0 && until > -1 && !UI.spoken[k + e.id + 'now']) {
-      UI.spoken[k + e.id + 'now'] = true;
-      say('Time for ' + e.label + '!');
-      render();
-    }
-  });
-}
-
 // Overnight audio (plays even when muted, shows on the lock screen) only when it is needed.
 function wantPlayback(m) {
   if (Sound.noisePlaying() || Sound.alarmActive()) return true;
@@ -1784,7 +1765,6 @@ function tick() {
       }
     }
   }
-  if (m === 'day') eventReminders();
   checkCountdowns();
   updateCountdowns();
   // Wander back to the routines page after 3 minutes without a touch.

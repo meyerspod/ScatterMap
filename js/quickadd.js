@@ -149,8 +149,7 @@
       date: repeat === 'weekly' ? (date && date > today ? key(date) : '') : (date ? key(date) : ''),
       days: repeat === 'weekly' ? days.sort() : [],
       time: time,
-      countdown: repeat !== 'weekly',
-      remindMin: time ? 30 : 0
+      countdown: repeat !== 'weekly'
     };
     return { ev: problem ? null : ev, draft: ev, problem: problem, guessedTime: guessedTime };
   }
