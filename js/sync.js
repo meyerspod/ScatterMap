@@ -24,10 +24,12 @@ var Sync = window.ScatterMapSync = {
   members: {},
   remoteLog: [],
   pairCode: '', pairExpires: 0,
+  recoveryCode: '', recoveryError: '',
   get hid() { return local.hid; },
   get role() { return local.role; },
   startHousehold: startHousehold,
   makePairCode: makePairCode,
+  makeRecoveryCode: makeRecoveryCode,
   join: join,
   disconnect: disconnect,
   removeMember: removeMember,
@@ -103,9 +105,15 @@ function startHousehold() {
   }).catch(function (e) { setStatus('error', e.code || e.message); throw e; });
 }
 
+function randomCode(n) {
+  var code = '', r = new Uint32Array(n);
+  crypto.getRandomValues(r);
+  for (var i = 0; i < n; i++) code += CODE_CHARS[r[i] % CODE_CHARS.length];
+  return code;
+}
+
 function makePairCode() {
-  var code = '';
-  for (var i = 0; i < 6; i++) code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  var code = randomCode(6);
   var expires = fb.Timestamp.fromMillis(Date.now() + 15 * 60000);
   return fb.updateDoc(hhRef(), { pairCode: code, pairExpires: expires }).then(function () {
     return fb.setDoc(fb.doc(db, 'pairing', code), { hid: local.hid, expires: expires });
@@ -117,12 +125,33 @@ function makePairCode() {
   }).catch(function (e) { setStatus('error', e.code || e.message); throw e; });
 }
 
+// A recovery code never expires, so it is long: 12 random characters. Typing it on a device
+// that is not connected brings back everything, even when no other device is connected.
+function makeRecoveryCode() {
+  var code = randomCode(12), old = Sync.recoveryCode;
+  Sync.recoveryError = '';
+  return fb.setDoc(fb.doc(db, 'recovery', code), { hid: local.hid }).then(function () {
+    return fb.updateDoc(hhRef(), { recoveryCode: code });
+  }).then(function () {
+    Sync.recoveryCode = code;
+    log('sync', old ? 'new recovery code made' : 'recovery code made');
+    if (old && old !== code) fb.deleteDoc(fb.doc(db, 'recovery', old)).catch(function () {});
+    refresh();
+    return code;
+  }).catch(function (e) {
+    Sync.recoveryError = e.code === 'permission-denied' ? 'Firebase would not save it. The Firebase rules need updating first: see "Recovery code" in the README.' : (e.message || e.code);
+    refresh();
+    throw e;
+  });
+}
+
 function join(code) {
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  var recovery = code.length >= 12;
   return init().then(function () {
-    return fb.getDoc(fb.doc(db, 'pairing', code));
+    return fb.getDoc(fb.doc(db, recovery ? 'recovery' : 'pairing', code));
   }).then(function (snap) {
-    if (!snap.exists()) throw new Error('That code did not work. Check it, or make a new one.');
+    if (!snap.exists()) throw new Error(recovery ? 'That recovery code did not work. Check it and try again.' : 'That code did not work. Check it, or make a new one.');
     var hid = snap.data().hid, upd = { joinCode: code };
     upd['members.' + uid] = { name: local.role === 'parent' ? 'Phone' : 'iPad', role: local.role || 'kid', added: Date.now() };
     return fb.updateDoc(fb.doc(db, 'households', hid), upd).then(function () { return hid; });
@@ -131,7 +160,7 @@ function join(code) {
     log('sync', 'joined');
     return connect();
   }).catch(function (e) {
-    var msg = e.code === 'permission-denied' ? 'That code did not work. It may have expired, so make a new one.' : (e.message || e.code);
+    var msg = e.code === 'permission-denied' ? (recovery ? 'That recovery code did not work. Check it and try again.' : 'That code did not work. It may have expired, so make a new one.') : (e.message || e.code);
     setStatus('off', msg);
     throw new Error(msg);
   });
@@ -146,7 +175,7 @@ function forget(reason) {
   if (unsub) { unsub(); unsub = null; }
   local = { role: local.role }; writeLocal();
   ready = false; lastHash = {}; sentStars = null;
-  Sync.members = {}; Sync.pairCode = '';
+  Sync.members = {}; Sync.pairCode = ''; Sync.recoveryCode = ''; Sync.recoveryError = '';
   setStatus('off', reason || '');
 }
 
@@ -191,6 +220,7 @@ function onRemote(snap) {
   lastWakeAck = S.wakeAck || '';
 
   Sync.remoteLog = d.logTail || [];
+  Sync.recoveryCode = d.recoveryCode || '';
   if (d.pairCode && d.pairExpires && d.pairExpires.toMillis() > Date.now()) {
     Sync.pairCode = d.pairCode; Sync.pairExpires = d.pairExpires.toMillis();
   } else { Sync.pairCode = ''; }

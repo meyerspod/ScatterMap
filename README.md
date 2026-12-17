@@ -92,11 +92,11 @@ Then pair:
 
 The phone opens straight to the grown-up screens and never plays sounds or alarms. Settings changes go both ways within a few seconds. Stars add up correctly even if both devices change them at the same moment. To unpair a lost phone, remove it under General on the iPad.
 
-What is stored in Firebase: his name, routines, rewards, schedule, events, countdowns, sleep and alarm settings, voice, weather place, the Google Calendar link, stars, today's checkmarks, the grown-up code, and the iPad's last 40 log lines. Nothing else, and only paired devices can read it.
+What is stored in Firebase: his name, routines, rewards, schedule, events, countdowns, sleep and alarm settings, voice, weather place, the Google Calendar link, stars, today's checkmarks, the grown-up code, the recovery code, and the iPad's last 40 log lines. Nothing else, and only paired devices can read it.
 
 ### Adding the app again (a new icon, a reset, or a new iPad or phone)
 
-Removing ScatterMap from a Home Screen most likely erases that copy's saved data, including its sync connection. Everything is also kept in Firebase, so nothing is lost **as long as one device stays connected**. Do one device at a time, and finish it before starting the other.
+Removing ScatterMap from a Home Screen most likely erases that copy's saved data, including its sync connection. Everything is also kept in Firebase, so nothing is lost **as long as one device stays connected, or you have the recovery code** (below). Do one device at a time, and finish it before starting the other.
 
 For extra safety first, on your phone go to **General**, **Backup**, and copy the text into a note.
 
@@ -109,6 +109,12 @@ For extra safety first, on your phone go to **General**, **Backup**, and copy th
   5. Do **not** press **Start new sync** on the iPad: that starts a separate, new sync from the iPad's blank settings, and your phone stays on the old one.
 
 Afterwards, the phone's **General** tab lists the old copy too, oldest first. Remove the older one of the two (check the "added" date and time).
+
+### Recovery code
+
+Make one once, on your phone: **General**, **Make a recovery code**, then **Copy**, and save it somewhere safe (a note or a password manager). If the iPad and your phone ever both lose their connection, type it on either one (the iPad's **Join with a code** box, or the phone's connect screen) and everything comes back. Then pair the other device the usual way. The code does not expire. **Make a new code** replaces it, and the old one stops working. Anyone with the code can see and change ScatterMap, so keep it private.
+
+The recovery code needs the Firebase rules from version 0.9.6 or later. If you set up Firebase before that, update them once: in the [Firebase console](https://console.firebase.google.com), open the project, go to **Firestore Database**, then the **Rules** tab, replace everything with the contents of [`firestore.rules`](firestore.rules), and **Publish**. Until then, making a code says the rules need updating.
 
 ### Testing sync locally
 

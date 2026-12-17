@@ -3,7 +3,9 @@ rules_version = '2';
 // ScatterMap sync rules.
 // Each family is one document in /households. Only devices listed in its
 // `members` map can read or change it. A new device joins by typing a short
-// pairing code that a member device shows, which expires after 15 minutes.
+// pairing code that a member device shows, which expires after 15 minutes, or
+// the family's recovery code (12 random characters, for when no device is still
+// connected).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -21,15 +23,23 @@ service cloud.firestore {
         return signedIn() && request.auth.uid in resource.data.members;
       }
 
-      // A new device may add only itself, only with the current code, before it expires.
+      // A new device may add only itself, with the current pairing code before it expires,
+      // or with the recovery code.
       function isJoining() {
         return signedIn()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'joinCode'])
           && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])
           && request.auth.uid in request.resource.data.members
-          && resource.data.get('pairCode', '') != ''
+          && (withPairCode() || withRecoveryCode());
+      }
+      function withPairCode() {
+        return resource.data.get('pairCode', '') != ''
           && request.resource.data.joinCode == resource.data.pairCode
           && request.time < resource.data.pairExpires;
+      }
+      function withRecoveryCode() {
+        return resource.data.get('recoveryCode', '').size() >= 12
+          && request.resource.data.joinCode == resource.data.recoveryCode;
       }
 
       allow get: if isMember();
@@ -49,6 +59,18 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasOnly(['hid', 'expires'])
         && isMemberOf(request.resource.data.hid)
         && request.resource.data.expires < request.time + duration.value(16, 'm');
+      allow delete: if isMemberOf(resource.data.hid);
+      allow update: if false;
+    }
+
+    // Lookup from the family's recovery code to its household. It does not expire, can be
+    // read only by exact code (no listing), and only a member can make one.
+    match /recovery/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if code.size() >= 12
+        && request.resource.data.keys().hasOnly(['hid'])
+        && isMemberOf(request.resource.data.hid);
       allow delete: if isMemberOf(resource.data.hid);
       allow update: if false;
     }

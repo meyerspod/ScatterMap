@@ -43,5 +43,28 @@ await expect('C rewrites the pairing code to point elsewhere', false, () => setD
 await expect('A removes B', true, () => updateDoc(ref(A), { ['members.' + B.uid]: deleteField() }));
 await expect('B reads after being removed', false, () => getDoc(ref(B)));
 await expect('anyone deletes the household', false, async () => { const { deleteDoc } = await import('firebase/firestore'); await deleteDoc(ref(A)); });
+// ---- recovery code: lets a device rejoin when no member device is left ----
+const D = await client('d');
+const H2 = 'testhouse2' + Date.now(), ref2 = (c) => doc(c.db, 'households', H2);
+const RC = 'KQ7MXP3RT9WZ';
+await setDoc(ref2(A), { members: { [A.uid]: { role: 'parent' } }, pairCode: '', pairExpires: Timestamp.fromMillis(0), config: { pin: '1234' }, stars: 5 });
+await expect('D joins a household with no recovery code, using an empty code', false, () => updateDoc(ref2(D), { ['members.' + D.uid]: { role: 'kid' }, joinCode: '' }));
+await expect('A (member) makes a recovery lookup', true, () => setDoc(doc(A.db, 'recovery', RC), { hid: H2 }));
+await expect('A makes a short (guessable) recovery lookup', false, () => setDoc(doc(A.db, 'recovery', 'SHORT1'), { hid: H2 }));
+await expect('A adds extra fields to a recovery lookup', false, () => setDoc(doc(A.db, 'recovery', RC + 'X'), { hid: H2, note: 'x' }));
+await expect('A saves the recovery code on the household', true, () => updateDoc(ref2(A), { recoveryCode: RC }));
+await expect('stranger D makes a recovery lookup for that household', false, () => setDoc(doc(D.db, 'recovery', 'ZZZZZZZZZZZZ'), { hid: H2 }));
+await expect('stranger D lists recovery codes', false, () => getDocs(collection(D.db, 'recovery')));
+await expect('stranger D looks up a wrong recovery code (not found is fine)', true, () => getDoc(doc(D.db, 'recovery', 'AAAAAAAAAAAA')));
+await expect('stranger D rewrites the recovery lookup', false, () => setDoc(doc(D.db, 'recovery', RC), { hid: 'other' }));
+await expect('D joins with a wrong recovery code', false, () => updateDoc(ref2(D), { ['members.' + D.uid]: { role: 'kid' }, joinCode: 'AAAAAAAAAAAA' }));
+await expect('D joins with the recovery code but also changes the stars', false, () => updateDoc(ref2(D), { ['members.' + D.uid]: { role: 'kid' }, joinCode: RC, stars: 999 }));
+await expect('D joins with the recovery code but adds C too', false, () => updateDoc(ref2(D), { ['members.' + C.uid]: { role: 'kid' }, joinCode: RC }));
+await expect('D joins with the recovery code', true, () => updateDoc(ref2(D), { ['members.' + D.uid]: { role: 'kid' }, joinCode: RC }));
+await expect('D reads after joining', true, () => getDoc(ref2(D)));
+await expect('A makes a new recovery code (household field)', true, () => updateDoc(ref2(A), { recoveryCode: 'NEWCODE23456' }));
+await expect('A deletes the old recovery lookup', true, async () => { const { deleteDoc } = await import('firebase/firestore'); await deleteDoc(doc(A.db, 'recovery', RC)); });
+await expect('C joins with the old recovery code', false, () => updateDoc(ref2(C), { ['members.' + C.uid]: { role: 'kid' }, joinCode: RC }));
+await expect('C joins with the new recovery code', true, () => updateDoc(ref2(C), { ['members.' + C.uid]: { role: 'kid' }, joinCode: 'NEWCODE23456' }));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

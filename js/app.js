@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.9.5';
+var VERSION = '0.9.6';
 var SCHEMA = 2;
 var STORE_KEY = 'scattermap.v1';
 
@@ -1384,7 +1384,8 @@ function renderPairPhone() {
   else {
     h += '<ol class="steps"><li>On the iPad, tap the top-left corner 5 times quickly and enter the grown-up code.</li>' +
       '<li>Go to <b>General</b> and press <b>Pair a phone</b>. (Only the very first time: press <b>Start new sync</b> first.)</li><li>Type the code it shows here.</li></ol>' +
-      '<input id="paircode" class="paircode" maxlength="7" autocapitalize="characters" autocomplete="off" placeholder="code">' +
+      '<p class="note">If the iPad is not connected either, type your recovery code here instead.</p>' +
+      '<input id="paircode" class="paircode" maxlength="16" autocapitalize="characters" autocomplete="off" placeholder="code">' +
       '<button class="pill main" data-action="p-sync-join">Connect</button>' +
       (Sy.error ? '<p class="err">' + esc(Sy.error) + '</p>' : '');
   }
@@ -1393,7 +1394,10 @@ function renderPairPhone() {
 
 function pToday() {
   var now = new Date();
-  var h = (IS_PHONE ? quickAddBox() : '') + pWeatherToday() + '<section class="box today-sum"><div class="row wrap"><span class="daytype ' + dayType(now) + '">' + esc(dayTypeLabel(now)) + '</span>' +
+  var Sy = window.ScatterMapSync;
+  var h = (IS_PHONE && Sy && Sy.hid && Sy.status === 'connected' && !Sy.recoveryCode ?
+    '<section class="box"><p class="note"><b>No recovery code yet.</b> Make one under <b>General</b> and save it, so you can always get everything back.</p></section>' : '') +
+    (IS_PHONE ? quickAddBox() : '') + pWeatherToday() + '<section class="box today-sum"><div class="row wrap"><span class="daytype ' + dayType(now) + '">' + esc(dayTypeLabel(now)) + '</span>' +
     '<span class="starsum">' + icon('star', 'fill') + ' <b>' + S.stars + '</b> stars</span></div>' +
     '<p class="note">Tonight: lights out at <b>' + fmtHM(bedHM(now)) + '</b>, wake at <b>' + fmtHM(wakeHM(addDays(now, 1))) + '</b>.</p>';
   var evs = eventsToday(now), cds = countdowns(now);
@@ -1426,8 +1430,9 @@ function pSync() {
   if (!Sy.available) return h + '<p class="note">Not set up yet. Firebase needs to be added first (see the README).</p></section>';
   if (!Sy.hid) {
     return h + '<p class="note"><b>Already set up on your phone?</b> Join with a code and everything comes back: his routines, rewards, stars, events and settings. ' +
-      'On your phone, go to <b>General</b> and tap <b>Pair a device</b>, then type the code here.</p>' +
-      '<div class="joinrow"><input id="paircode" class="paircode" maxlength="7" autocapitalize="characters" autocomplete="off" placeholder="code">' +
+      'On your phone, go to <b>General</b> and tap <b>Pair a device</b>, then type the code here. ' +
+      'If your phone is not connected either, type your recovery code instead.</p>' +
+      '<div class="joinrow"><input id="paircode" class="paircode" maxlength="16" autocapitalize="characters" autocomplete="off" placeholder="code">' +
       '<button class="pill main" data-action="p-sync-join">Join with a code</button></div>' +
       (Sy.error ? '<p class="err">' + esc(Sy.error) + '</p>' : '') +
       '<p class="note">Setting up for the very first time? Start sync here, then pair your phone. Do not use this if your phone is already set up.</p>' +
@@ -1454,9 +1459,31 @@ function pSync() {
   return h + '</ul><button class="pill danger" data-action="p-sync-off">Turn off sync on this ' + (IS_PHONE ? 'phone' : 'iPad') + '</button></section>';
 }
 
+// The recovery code brings everything back on a device that is not connected, even when no
+// other device is connected either (both Home Screen icons removed, for example).
+function fmtRecovery(c) { return String(c || '').replace(/(.{4})(?=.)/g, '$1-'); }
+function pRecovery() {
+  var Sy = window.ScatterMapSync;
+  if (!Sy || !Sy.hid) return '';
+  var h = '<section class="box"><h3>Recovery code</h3>';
+  if (Sy.recoveryCode) {
+    h += '<div class="reccode">' + esc(fmtRecovery(Sy.recoveryCode)) + '</div>' +
+      '<p class="note">Save this somewhere safe, like a note or a password manager. If the iPad and your phone ever both lose their connection ' +
+      '(for example, both ScatterMap icons were removed), type it on either one under <b>Join with a code</b> and everything comes back. ' +
+      'Anyone with it can see and change ScatterMap, so keep it private.</p>' +
+      '<div class="row wrap"><button class="pill main" data-action="p-rec-copy">' + (UI.recCopied ? 'Copied' : 'Copy') + '</button>' +
+      '<button class="pill" data-action="p-rec-new">Make a new code</button></div>';
+  } else {
+    h += '<p class="note">Make a recovery code and save it somewhere safe. If the iPad and your phone ever both lose their connection, it brings everything back.</p>' +
+      '<button class="pill main" data-action="p-rec-new">Make a recovery code</button>';
+  }
+  if (Sy.recoveryError) h += '<p class="err">' + esc(Sy.recoveryError) + '</p>';
+  return h + '</section>';
+}
+
 function pGeneral() {
   var voices = ('speechSynthesis' in window) ? speechSynthesis.getVoices().filter(function (v) { return /^en/i.test(v.lang); }) : [];
-  return pSync() + '<section class="box"><div class="row wrap">' +
+  return pSync() + pRecovery() + '<section class="box"><div class="row wrap">' +
     parentField('Child\'s name', inp('childName', S.childName)) +
     parentField('Grown-up code (4 digits)', inp('pin', S.pin, 'text', 'inputmode="numeric" maxlength="4" pattern="[0-9]*" class="n"')) +
     '</div></section><section class="box"><h3>Voice</h3><div class="row wrap">' +
@@ -1513,6 +1540,17 @@ var PARENT_ACTIONS = {
     render();
   },
   'p-sync-code': function () { window.ScatterMapSync.makePairCode().then(render, render); },
+  'p-rec-new': function () {
+    var Sy = window.ScatterMapSync;
+    if (Sy.recoveryCode && !confirm('Make a new recovery code? The old one stops working.')) return;
+    Sy.makeRecoveryCode().then(render, render);
+  },
+  'p-rec-copy': function () {
+    var c = fmtRecovery(window.ScatterMapSync.recoveryCode);
+    function done() { UI.recCopied = true; render(); setTimeout(function () { UI.recCopied = false; render(); }, 2000); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(c).then(done, function () { alert(c); });
+    else alert(c);
+  },
   'p-sync-join': function () {
     var code = document.getElementById('paircode').value;
     window.ScatterMapSync.join(code).then(function () { if (IS_PHONE) UI.parentTab = 'today'; render(); }, function () { render(); });
