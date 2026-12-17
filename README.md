@@ -115,7 +115,7 @@ ScatterMap shows everything on **his own Google calendar**. To put something on 
 
 How it works: a small script runs inside his Google account and hands his upcoming events to ScatterMap through a private link. The link is stored in your ScatterMap household (Firebase), not in this repo.
 
-**His Google account.** Google only allows Gmail accounts for kids under 13 as supervised (Family Link) accounts, and it is not certain the script below is allowed to run on one. The simpler route is a regular account that you own, named for him, used only for his calendar. In that account's Google Calendar settings, under **Event settings, Add invitations to my calendar**, pick **From everyone** so your invites land on his calendar without anyone accepting them.
+**His Google account.** Google only allows Gmail accounts for kids under 13 as supervised (Family Link) accounts, and it is not certain the script below is allowed to run on one. The simpler route is a regular account that you own, named for him, used only for his calendar. In that account's Google Calendar settings, under **Event settings, Add invitations to my calendar**, pick **Only if the sender is known**, then add your family's email addresses to his Google Contacts (contacts.google.com, signed in as him). Invitations from his contacts land on his calendar without anyone accepting them. Invitations from anyone else wait in his Gmail inbox and never reach his iPad unless someone accepts them. **From everyone** also works, but then any invitation sent to his address, spam included, shows up on his iPad.
 
 Setup, once, on your Mac (use a private window or a separate browser profile signed in as **his** account, so the script runs as him):
 
