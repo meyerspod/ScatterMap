@@ -18,7 +18,7 @@ It is a plain web page with no build step and no server. All data stays on the i
 - **Calendar:** a month view. School days and days off are coloured differently, and events show as small pictures. Tap a day to see what is on it and how many sleeps away it is.
 - **Countdowns:** he can make his own, for big things ("10 sleeps until Trip to Grandma") small ones ("15 minutes until the park"), or a set day and time ("Saturday 4:30 PM"), which shows a live countdown like "2 days and 10:09:57". Minute countdowns tick down live and celebrate when they finish. Grown-up events also show here as countdowns he can see but not remove. Events can happen once, every week or every year, and get a spoken reminder beforehand.
 - **Quick add for events:** on the phone, type an event the way you would say it ("Soccer every Sat 9am", "Dentist Thu 3:30pm", "Mia's birthday Mar 4") and tap Add. A preview shows how it was read before you add it, and it picks a picture from the words. Tap any event in the list to change it.
-- **Google Calendar:** everything on his own Google calendar shows on his iPad. Invite his Gmail address to an event to add it; put #countdown in it to also get a countdown. See below.
+- **Google Calendar:** everything on his own Google calendar shows on his iPad. Invite his Gmail address to an event to add it, and it gets a countdown on his Countdowns page too. See below.
 - **Weather and what to wear:** today's forecast and the next 6 days, with picture cards for what to wear that play it safe (an extra layer, rain gear or sunscreen when in doubt). The temperature sits at the top of every page, "Get dressed" shows small clothing pictures, the wake-up screen shows the day's weather, and the voice reads it out when he taps Let's go or Hear it. After 5 PM the Weather page shows tomorrow, for laying out clothes. See below.
 - **Phone sync:** change settings, check off tasks, give rewards and see the iPad's activity log from your phone. Uses Firebase (free) once it is set up, see below.
 - **Grown-up settings:** hold the top-left corner of the screen for 3 seconds (or tap it 5 times quickly), then enter the code (starts as **1234**, change it under General).
@@ -108,7 +108,8 @@ Then open `http://127.0.0.1:8000/?emulator` (iPad) and `http://127.0.0.1:8000/?e
 
 ScatterMap shows everything on **his own Google calendar**. To put something on his iPad, add his Gmail address as a guest on the event, from your own calendar like any other invite. Changes you make to the event show up on his iPad too.
 
-- Put **#countdown** in an event's title or notes to also give it a countdown card. The tag is removed from the name he sees.
+- Every event gets a countdown card on his Countdowns page: "3 sleeps" for days ahead, and a live "2:14:05 left" on the day of a timed event, which drops off an hour after it starts. A repeating event (weekly soccer) only shows the next one, and so do separate events with the same name.
+- Put **#nocountdown** in an event's title to leave it off the Countdowns page. To turn countdowns off for all of them, untick **Countdown for every event** on the phone (Events tab, Google Calendar); then only events with **#countdown** in the title or notes get one. Tags are removed from the name he sees.
 - Events on his calendar never get a spoken reminder.
 - Invitations show whether or not anyone answers them. If one is declined on his account, it disappears.
 - ScatterMap checks for changes every 15 minutes (or tap Check now on the phone's Events tab).

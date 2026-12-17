@@ -5,7 +5,10 @@
  * ScatterMap the events on it through a private link. Invite his address as a guest to any event
  * and it shows on his iPad.
  *
- *   #countdown  in an event's title or notes: also gets a countdown on his Countdowns page
+ * Every event also gets a countdown on his Countdowns page (ScatterMap does this; it can be
+ * turned off on the phone, Events tab). Tags you can put in an event:
+ *   #countdown    in the title or notes: always gets a countdown, even with that turned off
+ *   #nocountdown  in the title: never gets a countdown
  *
  * Setup (about 10 minutes, see README "Google Calendar"):
  *   1. Signed in as his account, paste this whole file into a new project at script.google.com.

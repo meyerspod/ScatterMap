@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.8.0';
+var VERSION = '0.9.0';
 var SCHEMA = 2;
 var STORE_KEY = 'scattermap.v1';
 
@@ -61,7 +61,8 @@ var DEFAULTS = {
   events: [],
   // Countdowns he makes himself: { id, icon, label, kind: 'days' | 'minutes', date | startAt + endAt }.
   countdowns: [],
-  gcal: { url: '' },
+  // allCountdowns: every Google Calendar event gets a countdown (#nocountdown in a title skips one).
+  gcal: { url: '', allCountdowns: true },
   // Weather: the place (rounded to about a kilometer) and F or C.
   weather: { place: '', lat: null, lon: null, unit: 'F' },
   sleep: {
@@ -296,8 +297,10 @@ function gcalFetch(force) {
       if (!data || data.error || !data.events) throw new Error((data && data.error) || 'The link did not send any events.');
       var before = JSON.stringify(GCAL.events);
       GCAL = { url: url, at: Date.now(), tried: Date.now(), error: '', events: data.events.map(function (x) {
-        return { id: 'g-' + x.id, label: x.title, icon: window.pickIcon ? pickIcon(x.title) : 'calendar', repeat: 'none', date: x.date, end: x.end || '',
-          time: x.time || '', countdown: !!x.countdown, remindMin: 0, g: true };
+        var title = String(x.title || ''), nocd = /#nocountdown\b/i.test(title);
+        title = title.replace(/#nocountdown\b/gi, '').replace(/\s+/g, ' ').trim() || 'Event';
+        return { id: 'g-' + x.id, label: title, icon: window.pickIcon ? pickIcon(title) : 'calendar', repeat: 'none', date: x.date, end: x.end || '',
+          time: x.time || '', countdown: !!x.countdown, nocd: nocd, remindMin: 0, g: true };
       }) };
       gcalSave();
       if (before !== JSON.stringify(GCAL.events)) log('calendar', 'Google Calendar: ' + GCAL.events.length + ' events');
@@ -316,7 +319,9 @@ function pGoogle() {
   var url = gcalUrl(), ok = url && GCAL.url === url && !GCAL.error && GCAL.at;
   var h = '<section class="box"><h3>Google Calendar</h3>' +
     '<p class="note">Everything on his Google calendar shows on his iPad. Invite his address as a guest to add an event. ' +
-    'Put <b>#countdown</b> in an event\'s title or notes to also give it a countdown. These events never get a spoken reminder.</p>' +
+    (S.gcal.allCountdowns !== false ? 'Each event also gets a countdown on his Countdowns page (just the next one, for repeating events). Put <b>#nocountdown</b> in a title to skip one. ' :
+      'Put <b>#countdown</b> in an event\'s title or notes to give it a countdown. ') + 'These events never get a spoken reminder.</p>' +
+    parentField('Countdown for every event', chk('gcal.allCountdowns', S.gcal.allCountdowns !== false)) +
     parentField('ScatterMap script link', '<input class="wide" data-bind="gcal.url" data-type="text" placeholder="https://script.google.com/macros/s/.../exec?key=..." value="' + esc(url) + '">');
   if (url) {
     h += '<p class="note">' + (GCAL.error && GCAL.url === url ? '<span class="err">' + esc(GCAL.error) + '</span>' :
@@ -324,7 +329,8 @@ function pGoogle() {
       ' <button class="pill" data-action="p-gcal-now">Check now</button></p>';
     var today = dateKey(), up = GCAL.url === url ? GCAL.events.filter(function (e) { return (e.end || e.date) >= today; }).slice(0, 15) : [];
     up.forEach(function (e) {
-      h += '<div class="evrow ro">' + icon(e.icon) + '<span><b>' + esc(e.label) + (e.countdown ? ' <em class="tag">countdown</em>' : '') + '</b><small>' +
+      var tag = S.gcal.allCountdowns !== false ? (hasCountdown(e) ? '' : 'no countdown') : (hasCountdown(e) ? 'countdown' : '');
+      h += '<div class="evrow ro">' + icon(e.icon) + '<span><b>' + esc(e.label) + (tag ? ' <em class="tag">' + tag + '</em>' : '') + '</b><small>' +
         esc(fmtDate(e.date)) + (e.end ? ' to ' + esc(fmtDate(e.end)) : '') + (e.time ? ' &middot; ' + fmtHM(e.time) : '') + '</small></span></div>';
     });
   } else {
@@ -358,11 +364,49 @@ function countdowns(d) {
   d = d || new Date();
   var own = (S.countdowns || []).filter(function (c) { return c.kind === 'days' || c.kind === 'at'; })
     .map(function (c) { return { ev: { label: c.label || 'your countdown', icon: c.icon }, n: Math.round((parseDateKey(cdDateKey(c)) - parseDateKey(dateKey(d))) / 86400000) }; });
-  return allEvents().filter(function (e) { return e.countdown; })
-    .map(function (e) { return { ev: e, n: daysUntil(e, d) }; }).concat(own)
+  return eventCountdowns(d).map(function (x) { return { ev: x.e, n: x.n }; }).concat(own)
     .filter(function (x) { return x.n > 0 && x.n <= 100; })
     .sort(function (a, b) { return a.n - b.n; }).slice(0, 3);
 }
+// Events from his Google calendar all get a countdown, unless that is turned off on the phone
+// or the title has #nocountdown. Events added in ScatterMap have their own Countdown switch.
+function hasCountdown(e) {
+  if (!e.g) return !!e.countdown;
+  if (e.countdown) return true;
+  return S.gcal.allCountdowns !== false && !e.nocd && !/#nocountdown\b/i.test(e.label || '');
+}
+
+// One countdown per event, for the next time it happens. A repeating Google event, or several
+// events with the same name, count once. at: the start time in ms, for a timed event today.
+// A timed event drops off an hour after it starts.
+function eventCountdowns(d) {
+  d = d || new Date();
+  var now = d.getTime(), todayK = dateKey(d), seen = {}, list = [];
+  allEvents().forEach(function (e) {
+    if (!hasCountdown(e)) return;
+    var n = daysUntil(e, d), at = null;
+    if (n < 0) return;
+    var midTrip = e.end && e.date && e.date < todayK;
+    if (n === 0 && e.time && !midTrip) {
+      at = atTime(d, e.time);
+      if (now - at > 3600000) {
+        var m = daysUntil(e, addDays(d, 1));
+        if (m < 0) return;
+        n = m + 1; at = null;
+      }
+    }
+    list.push({ e: e, n: n, at: at, sort: n + (e.time && !midTrip ? toMin(e.time) / 1440 : 0) });
+  });
+  list.sort(function (a, b) { return a.sort - b.sort; });
+  return list.filter(function (x) {
+    var k1 = x.e.g ? 'g:' + String(x.e.id).replace(/_\d+$/, '') : 'e:' + x.e.id, k2 = 'l:' + String(x.e.label || '').trim().toLowerCase();
+    if (seen[k1] || seen[k2]) return false;
+    seen[k1] = seen[k2] = true;
+    return true;
+  });
+}
+function atTime(d, hm) { var t = new Date(d.getFullYear(), d.getMonth(), d.getDate()); t.setHours(+hm.split(':')[0], +hm.split(':')[1], 0, 0); return t.getTime(); }
+
 function fmtDate(k) { return parseDateKey(k).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); }
 function sleepsText(n) { return n + (n === 1 ? ' sleep' : ' sleeps'); }
 function isDone(rid, tid) { return !!(S.day.done[rid] && S.day.done[rid][tid]); }
@@ -640,10 +684,13 @@ function allCountdowns() {
     else if (c.kind === 'at') out.push({ c: c, own: true, sort: Math.max(0, c.endAt - now) / 86400000 - 0.5 });
     else { var n = daysBetween(today, parseDateKey(c.date)); if (n >= 0) out.push({ c: c, own: true, n: n, sort: n }); }
   });
-  allEvents().forEach(function (e) {
-    if (!e.countdown) return;
-    var n = daysUntil(e, today);
-    if (n >= 0 && n <= 365) out.push({ c: { id: 'ev-' + e.id, icon: e.icon, label: e.label, kind: 'days' }, own: false, n: n, sort: n });
+  eventCountdowns(today).forEach(function (x) {
+    if (x.n > 365) return;
+    var e = x.e, day = addDays(today, x.n), when = '';
+    if (e.time && !(x.n === 0 && e.end && e.date < dateKey(today))) when = fmtWhen(new Date(atTime(day, e.time)));
+    else if (x.n >= 2) when = fmtDate(dateKey(day));
+    out.push({ c: { id: 'ev-' + e.id, icon: e.icon, label: e.label, kind: 'days' }, own: false, n: x.n, at: x.at, when: when,
+      sort: x.at ? Math.max(0, x.at - now) / 86400000 - 0.5 : x.n });
   });
   return out.sort(function (a, b) { return a.sort - b.sort; });
 }
@@ -662,10 +709,14 @@ function renderCountdownsPage() {
       h += '<svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="ring-bg"/><circle cx="50" cy="50" r="44" class="ring-fg" data-ring="' + c.id +
         '" stroke-dasharray="' + (frac * 276.5) + ' 276.5" transform="rotate(-90 50 50)"/></svg>' +
         '<b class="cdn" data-cd="' + c.id + '">' + tp.big + '</b><small data-cds="' + c.id + '">' + tp.small + '</small>';
+    } else if (x.at) {
+      var lt = x.at - now;
+      h += '<b class="cdn" data-evat="' + x.at + '">' + (lt <= 0 ? 'Now!' : fmtLeft(lt)) + '</b><small>' + (lt <= 0 ? '' : 'left') + '</small>';
     } else {
       h += '<b class="cdn">' + (x.n === 0 ? 'Today!' : x.n) + '</b><small>' + (x.n === 0 ? '' : (x.n === 1 ? 'sleep' : 'sleeps')) + '</small>';
     }
-    h += '<span class="lbl">' + esc(label) + '</span>' + (c.kind === 'at' ? '<span class="at">' + esc(fmtWhen(new Date(c.endAt))) + '</span>' : '') + '</div>';
+    var when = c.kind === 'at' ? fmtWhen(new Date(c.endAt)) : (x.when || '');
+    h += '<span class="lbl">' + esc(label) + '</span>' + (when ? '<span class="at">' + esc(when) + '</span>' : '') + '</div>';
   });
   return h + '</div>';
 }
@@ -708,6 +759,15 @@ function updateCountdowns() {
     var ring = $screen.querySelector('[data-ring="' + c.id + '"]');
     if (ring) ring.setAttribute('stroke-dasharray', (Math.max(0, left / (c.endAt - c.startAt)) * 276.5) + ' 276.5');
   });
+  // Events later today count down to the minute; an hour after they start, they drop off.
+  var stale = false;
+  $screen.querySelectorAll('[data-evat]').forEach(function (el) {
+    var at = +el.getAttribute('data-evat'), left = at - now, sm = el.nextElementSibling;
+    el.textContent = left <= 0 ? 'Now!' : fmtLeft(left);
+    if (sm) sm.textContent = left <= 0 ? '' : 'left';
+    if (now - at > 3600000) stale = true;
+  });
+  if (stale) render();
 }
 
 // Finish minute countdowns, and tidy up old ones. Only the kid's screen does this.
@@ -1434,7 +1494,7 @@ function onParentChange(el) {
   if (p.key === 'pin' && !/^\d{4}$/.test(v)) { alert('The code needs to be exactly 4 digits.'); render(); return; }
   p.obj[p.key] = v;
   save();
-  if (el.tagName === 'SELECT' || el.type === 'color') render();
+  if (el.tagName === 'SELECT' || el.type === 'color' || el.getAttribute('data-bind') === 'gcal.allCountdowns') render();
 }
 
 var lastPreview = null;
