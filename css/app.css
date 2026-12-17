@@ -263,6 +263,8 @@ button.give { background: #dcfce7; color: #15803d; }
   .tasks td[data-l]::before { content: attr(data-l); margin-bottom: 2px; }
   .tasks td.btns { align-self: flex-end; }
 }
+.joinrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 6px 0 14px; }
+.joinrow .paircode { width: 230px; margin: 0; font-size: 30px; padding: 8px 12px; }
 .paircode::placeholder { color: #cbd5e1; letter-spacing: 2px; text-transform: none; }
 body.mode-parent #grownup { display: none; }
 

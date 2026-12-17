@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.9.4';
+var VERSION = '0.9.5';
 var SCHEMA = 2;
 var STORE_KEY = 'scattermap.v1';
 
@@ -1383,7 +1383,7 @@ function renderPairPhone() {
   else if (!Sy.available) h += '<p class="note">Sync is not set up yet. Firebase needs to be added first (see the README).</p>';
   else {
     h += '<ol class="steps"><li>On the iPad, tap the top-left corner 5 times quickly and enter the grown-up code.</li>' +
-      '<li>Go to <b>General</b>. Press <b>Turn on sync</b> if you see it, then <b>Pair a phone</b>.</li><li>Type the code it shows here.</li></ol>' +
+      '<li>Go to <b>General</b> and press <b>Pair a phone</b>. (Only the very first time: press <b>Start new sync</b> first.)</li><li>Type the code it shows here.</li></ol>' +
       '<input id="paircode" class="paircode" maxlength="7" autocapitalize="characters" autocomplete="off" placeholder="code">' +
       '<button class="pill main" data-action="p-sync-join">Connect</button>' +
       (Sy.error ? '<p class="err">' + esc(Sy.error) + '</p>' : '');
@@ -1425,24 +1425,30 @@ function pSync() {
   if (!Sy) return h + '<p class="note">Loading...</p></section>';
   if (!Sy.available) return h + '<p class="note">Not set up yet. Firebase needs to be added first (see the README).</p></section>';
   if (!Sy.hid) {
-    return h + '<p class="note">Turn this on to change settings and check his day from your phone.</p>' +
-      '<button class="pill main" data-action="p-sync-start">Turn on sync</button>' +
-      (Sy.error ? '<p class="err">' + esc(Sy.error) + '</p>' : '') + '</section>';
+    return h + '<p class="note"><b>Already set up on your phone?</b> Join with a code and everything comes back: his routines, rewards, stars, events and settings. ' +
+      'On your phone, go to <b>General</b> and tap <b>Pair a device</b>, then type the code here.</p>' +
+      '<div class="joinrow"><input id="paircode" class="paircode" maxlength="7" autocapitalize="characters" autocomplete="off" placeholder="code">' +
+      '<button class="pill main" data-action="p-sync-join">Join with a code</button></div>' +
+      (Sy.error ? '<p class="err">' + esc(Sy.error) + '</p>' : '') +
+      '<p class="note">Setting up for the very first time? Start sync here, then pair your phone. Do not use this if your phone is already set up.</p>' +
+      '<button class="pill" data-action="p-sync-start">Start new sync</button></section>';
   }
   h += '<p>' + syncBadge() + (Sy.error ? ' <span class="err">' + esc(Sy.error) + '</span>' : '') + '</p>';
   if (Sy.pairCode) {
     var left = Math.max(0, Math.round((Sy.pairExpires - Date.now()) / 60000));
-    h += '<div class="pairbox"><p>On your phone, open <b>' + esc(location.host + location.pathname) + '?phone</b> and type:</p>' +
+    h += '<div class="pairbox"><p>' + (IS_PHONE ? 'On the iPad, open the grown-up settings, go to <b>General</b>, and type this under <b>Join with a code</b>. ' +
+      '(For another phone, open <b>' + esc(location.host + location.pathname) + '?phone</b>.)' : 'On your phone, open <b>' + esc(location.host + location.pathname) + '?phone</b> and type:') + '</p>' +
       '<div class="bigcode">' + esc(Sy.pairCode) + '</div><p class="note">Works for about ' + left + ' more minutes.</p></div>';
   } else {
     h += '<button class="pill main" data-action="p-sync-code">Pair a ' + (IS_PHONE ? 'device' : 'phone') + '</button>';
   }
   h += '<h3>Connected devices</h3><ul class="devices">';
-  Object.keys(Sy.members || {}).forEach(function (id) {
-    var m = Sy.members[id];
+  // Oldest first, with the time, so an old copy of a re-added iPad is easy to tell apart.
+  Object.keys(Sy.members || {}).sort(function (a, b) { return (Sy.members[a].added || 0) - (Sy.members[b].added || 0); }).forEach(function (id) {
+    var m = Sy.members[id], ad = m.added ? new Date(m.added) : null;
     var me = window.ScatterMapSyncUid === id;
     h += '<li><b>' + esc(m.name || 'Device') + '</b> ' + (m.role === 'parent' ? 'grown-up' : 'kid screen') +
-      (m.added ? ', added ' + new Date(m.added).toLocaleDateString() : '') +
+      (ad ? ', added ' + esc(fmtDate(dateKey(ad))) + ' ' + fmtClock(ad).hm + ' ' + fmtClock(ad).ap : '') +
       (me ? ' (this one)' : ' <button class="danger" data-action="p-sync-remove" data-uid="' + esc(id) + '">Remove</button>') + '</li>';
   });
   return h + '</ul><button class="pill danger" data-action="p-sync-off">Turn off sync on this ' + (IS_PHONE ? 'phone' : 'iPad') + '</button></section>';
@@ -1501,11 +1507,15 @@ function onParentChange(el) {
 
 var lastPreview = null;
 var PARENT_ACTIONS = {
-  'p-sync-start': function () { window.ScatterMapSync.startHousehold().then(function () { render(); }, function () { render(); }); render(); },
+  'p-sync-start': function () {
+    if (!IS_PHONE && !confirm('Start a new sync from this iPad\'s settings?\n\nIf ScatterMap is already set up on your phone, press Cancel and use Join with a code instead, so nothing is lost.')) return;
+    window.ScatterMapSync.startHousehold().then(function () { render(); }, function () { render(); });
+    render();
+  },
   'p-sync-code': function () { window.ScatterMapSync.makePairCode().then(render, render); },
   'p-sync-join': function () {
     var code = document.getElementById('paircode').value;
-    window.ScatterMapSync.join(code).then(function () { UI.parentTab = 'today'; render(); }, function () { render(); });
+    window.ScatterMapSync.join(code).then(function () { if (IS_PHONE) UI.parentTab = 'today'; render(); }, function () { render(); });
   },
   'p-sync-off': function () {
     if (!confirm('Turn off sync on this device? Its settings stay as they are.')) return;
@@ -1667,6 +1677,7 @@ document.addEventListener('input', function (e) {
 document.addEventListener('keydown', function (e) {
   if (e.target.id === 'qadd' && e.key === 'Enter') { e.preventDefault(); PARENT_ACTIONS['p-qadd'](); }
   if (e.target.id === 'wxq' && e.key === 'Enter') { e.preventDefault(); wxSearch(); }
+  if (e.target.id === 'paircode' && e.key === 'Enter') { e.preventDefault(); PARENT_ACTIONS['p-sync-join'](); }
 });
 
 document.addEventListener('change', function (e) {

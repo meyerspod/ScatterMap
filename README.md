@@ -87,12 +87,28 @@ Everything stays on the iPad until this is done. It takes about 10 minutes, on t
 
 Then pair:
 
-1. On the iPad: settings > **General** > **Turn on sync**, then **Pair a phone**. A 6-letter code appears for 15 minutes.
+1. On the iPad: settings > **General** > **Start new sync** (only this very first time), then **Pair a phone**. A 6-letter code appears for 15 minutes.
 2. On your phone, open `https://meyerspod.github.io/ScatterMap/` and Add to Home Screen. Phone-sized screens open in grown-up mode on their own. Open it from the new icon and type the code there (the icon keeps its own storage, separate from Safari).
 
 The phone opens straight to the grown-up screens and never plays sounds or alarms. Settings changes go both ways within a few seconds. Stars add up correctly even if both devices change them at the same moment. To unpair a lost phone, remove it under General on the iPad.
 
-What is stored in Firebase: his name, routines, rewards, schedule, events, stars, today's checkmarks, the grown-up code, and the iPad's last 40 log lines. Nothing else, and only paired devices can read it.
+What is stored in Firebase: his name, routines, rewards, schedule, events, countdowns, sleep and alarm settings, voice, weather place, the Google Calendar link, stars, today's checkmarks, the grown-up code, and the iPad's last 40 log lines. Nothing else, and only paired devices can read it.
+
+### Adding the app again (a new icon, a reset, or a new iPad or phone)
+
+Removing ScatterMap from a Home Screen most likely erases that copy's saved data, including its sync connection. Everything is also kept in Firebase, so nothing is lost **as long as one device stays connected**. Do one device at a time, and finish it before starting the other.
+
+For extra safety first, on your phone go to **General**, **Backup**, and copy the text into a note.
+
+- **Phone:** remove the icon, add it again from Safari, open it from the new icon, and type a code from the iPad (**General**, **Pair a phone**).
+- **iPad:**
+  1. End Guided Access (triple-click the Home button and enter its passcode).
+  2. Remove the ScatterMap icon, open the app in Safari, Share > **Add to Home Screen**, and open it from the new icon.
+  3. Open the grown-up settings (tap the top-left corner 5 times). Until it rejoins, the code is **1234**.
+  4. On your phone, go to **General** and tap **Pair a device**. On the iPad, go to **General** and type that code under **Join with a code**. His routines, rewards, stars, events and settings come back within a few seconds, and the grown-up code goes back to yours.
+  5. Do **not** press **Start new sync** on the iPad: that starts a separate, new sync from the iPad's blank settings, and your phone stays on the old one.
+
+Afterwards, the phone's **General** tab lists the old copy too, oldest first. Remove the older one of the two (check the "added" date and time).
 
 ### Testing sync locally
 
