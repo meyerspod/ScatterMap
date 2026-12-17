@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Buddy sync rules.
+// ScatterMap sync rules.
 // Each family is one document in /households. Only devices listed in its
 // `members` map can read or change it. A new device joins by typing a short
 // pairing code that a member device shows, which expires after 15 minutes.

@@ -3,7 +3,7 @@ import { getAuth, signInAnonymously, connectAuthEmulator } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, getDocs, collection, Timestamp, deleteField } from 'firebase/firestore';
 const HID = process.argv[2] || 'no-such-household';
 async function client(name) {
-  const app = initializeApp({ apiKey: 'demo-key', projectId: 'demo-buddy', appId: 'demo' }, name);
+  const app = initializeApp({ apiKey: 'demo-key', projectId: 'demo-scattermap', appId: 'demo' }, name);
   const auth = getAuth(app); connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   const db = getFirestore(app); connectFirestoreEmulator(db, '127.0.0.1', 8080);
   const u = await signInAnonymously(auth);

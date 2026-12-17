@@ -3,13 +3,13 @@
 import * as fb from './vendor/firebase.js';
 import firebaseConfig from './firebase-config.js';
 
-var SYNC_KEY = 'buddy.sync';
+var SYNC_KEY = 'scattermap.sync';
 var CONFIG_KEYS = ['childName', 'pin', 'voice', 'routines', 'schedule', 'events', 'sleep', 'rewards', 'countdowns', 'gcal'];
 var CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 var params = new URLSearchParams(location.search);
 var useEmulator = params.has('emulator') && (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
-var cfg = useEmulator ? { apiKey: 'demo-key', authDomain: 'demo-buddy.firebaseapp.com', projectId: 'demo-buddy', appId: 'demo' } : firebaseConfig;
+var cfg = useEmulator ? { apiKey: 'demo-key', authDomain: 'demo-scattermap.firebaseapp.com', projectId: 'demo-scattermap', appId: 'demo' } : firebaseConfig;
 
 var local = readLocal();
 var db = null, auth = null, uid = null, unsub = null;
@@ -17,7 +17,7 @@ var ready = false, applying = false;
 var lastHash = {}, dirty = {}, flushTimer = null;
 var sentStars = null, lastDayJson = '', lastWakeAck = '', lastLogT = 0, logTimer = null;
 
-var Sync = window.BuddySync = {
+var Sync = window.ScatterMapSync = {
   available: !!cfg,
   status: cfg ? 'off' : 'not set up',
   error: '',
@@ -59,7 +59,7 @@ function init() {
   }
   return new Promise(function (resolve, reject) {
     var off = fb.onAuthStateChanged(auth, function (user) {
-      if (user) { uid = window.BuddySyncUid = user.uid; off(); resolve(true); }
+      if (user) { uid = window.ScatterMapSyncUid = user.uid; off(); resolve(true); }
       else fb.signInAnonymously(auth).catch(function (e) { off(); reject(e); });
     });
   });

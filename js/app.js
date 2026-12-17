@@ -1,10 +1,21 @@
-// Buddy: a routine, reward and sleep screen for one kid.
+// ScatterMap: a routine, reward and sleep screen for one kid.
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.6.2';
+var VERSION = '0.7.0';
 var SCHEMA = 2;
-var STORE_KEY = 'buddy.v1';
+var STORE_KEY = 'scattermap.v1';
+
+// The app used to be called Buddy. Move anything saved under the old names (runs before sync.js loads).
+(function () {
+  try {
+    [['buddy.v1', 'scattermap.v1'], ['buddy.sync', 'scattermap.sync'], ['buddy.gcal', 'scattermap.gcal']].forEach(function (p) {
+      var old = localStorage.getItem(p[0]);
+      if (old !== null && localStorage.getItem(p[1]) === null) localStorage.setItem(p[1], old);
+      if (old !== null) localStorage.removeItem(p[0]);
+    });
+  } catch (e) { /* storage unavailable */ }
+})();
 
 var DEFAULTS = {
   childName: '',
@@ -128,7 +139,7 @@ var S = load();
 // Phone-sized screens are grown-up phones automatically. ?phone and ?ipad override.
 // (A Home Screen icon has its own storage, separate from Safari, so the size check matters there.)
 var DEVICE = (function () {
-  var key = 'buddy.sync', sync = {};
+  var key = 'scattermap.sync', sync = {};
   try { sync = JSON.parse(localStorage.getItem(key)) || {}; } catch (e) {}
   var q = new URLSearchParams(location.search);
   var role = sync.role;
@@ -142,7 +153,7 @@ var IS_PHONE = DEVICE === 'phone';
 
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) {}
-  if (window.BuddySync) window.BuddySync.onLocalSave();
+  if (window.ScatterMapSync) window.ScatterMapSync.onLocalSave();
 }
 
 // Redraw, but not while a grown-up is typing in a settings field.
@@ -247,18 +258,18 @@ function nextRoutine(d) {
 
 var GCAL_EVERY = 15 * 60000;
 var GCAL = (function () {
-  try { var g = JSON.parse(localStorage.getItem('buddy.gcal') || 'null'); if (g && g.events) return g; } catch (e) { /* ignore */ }
+  try { var g = JSON.parse(localStorage.getItem('scattermap.gcal') || 'null'); if (g && g.events) return g; } catch (e) { /* ignore */ }
   return { url: '', at: 0, tried: 0, events: [], error: '' };
 })();
 var gcalBusy = false;
 
 function gcalUrl() { return String((S.gcal && S.gcal.url) || '').trim(); }
 function allEvents() { return gcalUrl() && GCAL.url === gcalUrl() ? S.events.concat(GCAL.events) : S.events; }
-function gcalSave() { try { localStorage.setItem('buddy.gcal', JSON.stringify(GCAL)); } catch (e) { /* ignore */ } }
+function gcalSave() { try { localStorage.setItem('scattermap.gcal', JSON.stringify(GCAL)); } catch (e) { /* ignore */ } }
 
 function gcalJsonp(url) {
   return new Promise(function (resolve, reject) {
-    var name = 'buddyGcal' + Date.now(), tag = document.createElement('script');
+    var name = 'scattermapGcal' + Date.now(), tag = document.createElement('script');
     var timer = setTimeout(function () { done(); reject(new Error('Google did not answer.')); }, 20000);
     function done() { clearTimeout(timer); delete window[name]; tag.remove(); }
     window[name] = function (data) { done(); resolve(data); };
@@ -274,7 +285,7 @@ function gcalFetch(force) {
   if (gcalBusy || !navigator.onLine && !force) return;
   // Check every 15 minutes; after a failure, try again in 5.
   if (!force && GCAL.url === url && Date.now() - Math.max(GCAL.at, GCAL.tried - 10 * 60000) < GCAL_EVERY) return;
-  if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) { GCAL.url = url; GCAL.error = 'That does not look like the Buddy script link. It starts with https://script.google.com/'; GCAL.tried = Date.now(); requestRender(); return; }
+  if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) { GCAL.url = url; GCAL.error = 'That does not look like the ScatterMap script link. It starts with https://script.google.com/'; GCAL.tried = Date.now(); requestRender(); return; }
   gcalBusy = true; GCAL.tried = Date.now();
   var full = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + Date.now();
   fetch(full, { redirect: 'follow' }).then(function (r) { return r.json(); })
@@ -304,7 +315,7 @@ function pGoogle() {
   var h = '<section class="box"><h3>Google Calendar</h3>' +
     '<p class="note">Everything on his Google calendar shows on his iPad. Invite his address as a guest to add an event. ' +
     'Put <b>#countdown</b> in an event\'s title or notes to also give it a countdown. These events never get a spoken reminder.</p>' +
-    parentField('Buddy script link', '<input class="wide" data-bind="gcal.url" data-type="text" placeholder="https://script.google.com/macros/s/.../exec?key=..." value="' + esc(url) + '">');
+    parentField('ScatterMap script link', '<input class="wide" data-bind="gcal.url" data-type="text" placeholder="https://script.google.com/macros/s/.../exec?key=..." value="' + esc(url) + '">');
   if (url) {
     h += '<p class="note">' + (GCAL.error && GCAL.url === url ? '<span class="err">' + esc(GCAL.error) + '</span>' :
       ok ? 'Checked ' + esc(fmtStamp(GCAL.at)) + ': ' + GCAL.events.length + ' upcoming ' + (GCAL.events.length === 1 ? 'event' : 'events') + '. It checks again every 15 minutes.' : 'Checking...') +
@@ -315,7 +326,7 @@ function pGoogle() {
         esc(fmtDate(e.date)) + (e.end ? ' to ' + esc(fmtDate(e.end)) : '') + (e.time ? ' &middot; ' + fmtHM(e.time) : '') + '</small></span></div>';
     });
   } else {
-    h += '<p class="note">Not connected. Setup steps are in the <a href="https://github.com/meyerspod/iPad-Hack/blob/claude/gracious-euler-7kcj9t/README.md#google-calendar" target="_blank" rel="noopener">README</a>.</p>';
+    h += '<p class="note">Not connected. Setup steps are in the <a href="https://github.com/meyerspod/ScatterMap/blob/claude/gracious-euler-7kcj9t/README.md#google-calendar" target="_blank" rel="noopener">README</a>.</p>';
   }
   return h + '</section>';
 }
@@ -1099,13 +1110,13 @@ function iconSel(path, val) {
 }
 
 function renderParent() {
-  var Sy = window.BuddySync;
+  var Sy = window.ScatterMapSync;
   if (IS_PHONE && !(Sy && Sy.hid)) return renderPairPhone();
   var tabs = [['today', 'Today'], ['routines', 'Routines'], ['schedule', 'School days'], ['events', 'Events'], ['sleep', 'Sleep & alarm'],
     ['rewards', 'Rewards'], ['general', 'General']];
   if (!IS_PHONE) tabs.push(['test', 'Test & log']);
   if (!tabs.some(function (t) { return t[0] === UI.parentTab; })) UI.parentTab = 'today';
-  var h = '<div class="parent' + (IS_PHONE ? ' phone' : '') + '"><header><h1>' + (IS_PHONE ? 'Buddy' : 'Grown-up settings') + '</h1>' +
+  var h = '<div class="parent' + (IS_PHONE ? ' phone' : '') + '"><header><h1>' + (IS_PHONE ? 'ScatterMap' : 'Grown-up settings') + '</h1>' +
     syncBadge() + (IS_PHONE ? '' : '<button class="pill main" data-action="p-exit">Done</button>') + '</header>' +
     '<nav class="ptabs">' + tabs.map(function (t) {
       return '<button class="' + (UI.parentTab === t[0] ? 'on' : '') + '" data-action="p-tab" data-tab="' + t[0] + '">' + t[1] + '</button>';
@@ -1293,15 +1304,15 @@ function pRewards() {
 }
 
 function syncBadge() {
-  var Sy = window.BuddySync;
+  var Sy = window.ScatterMapSync;
   if (!Sy || !Sy.hid) return '<span class="sync"></span>';
   var label = { connected: 'Synced', offline: 'Offline', connecting: 'Connecting', error: 'Sync problem' }[Sy.status] || Sy.status;
   return '<span class="sync ' + esc(Sy.status) + '">' + esc(label) + '</span>';
 }
 
 function renderPairPhone() {
-  var Sy = window.BuddySync;
-  var h = '<div class="parent phone pairing"><h1>Connect to Buddy</h1>';
+  var Sy = window.ScatterMapSync;
+  var h = '<div class="parent phone pairing"><h1>Connect to ScatterMap</h1>';
   if (!Sy) h += '<p class="note">Loading...</p>';
   else if (!Sy.available) h += '<p class="note">Sync is not set up yet. Firebase needs to be added first (see the README).</p>';
   else {
@@ -1333,7 +1344,7 @@ function pToday() {
     });
     h += '</div></section>';
   });
-  var Sy = window.BuddySync;
+  var Sy = window.ScatterMapSync;
   var entries = IS_PHONE ? (Sy ? Sy.remoteLog : []) : S.log;
   h += '<section class="box"><h3>Recent activity' + (IS_PHONE ? ' on the iPad' : '') + '</h3><ol class="log">';
   (entries || []).slice(0, 25).forEach(function (e) {
@@ -1343,7 +1354,7 @@ function pToday() {
 }
 
 function pSync() {
-  var Sy = window.BuddySync;
+  var Sy = window.ScatterMapSync;
   var h = '<section class="box"><h3>Phone sync</h3>';
   if (!Sy) return h + '<p class="note">Loading...</p></section>';
   if (!Sy.available) return h + '<p class="note">Not set up yet. Firebase needs to be added first (see the README).</p></section>';
@@ -1363,7 +1374,7 @@ function pSync() {
   h += '<h3>Connected devices</h3><ul class="devices">';
   Object.keys(Sy.members || {}).forEach(function (id) {
     var m = Sy.members[id];
-    var me = window.BuddySyncUid === id;
+    var me = window.ScatterMapSyncUid === id;
     h += '<li><b>' + esc(m.name || 'Device') + '</b> ' + (m.role === 'parent' ? 'grown-up' : 'kid screen') +
       (m.added ? ', added ' + new Date(m.added).toLocaleDateString() : '') +
       (me ? ' (this one)' : ' <button class="danger" data-action="p-sync-remove" data-uid="' + esc(id) + '">Remove</button>') + '</li>';
@@ -1384,7 +1395,7 @@ function pGeneral() {
     '<textarea id="backup" rows="5">' + esc(JSON.stringify(Object.assign({}, S, { log: [] }))) + '</textarea>' +
     '<button class="pill" data-action="p-restore">Restore from text</button>' +
     '<button class="pill danger" data-action="p-reset">Reset everything</button></section>' +
-    '<p class="note">Buddy ' + VERSION + '.' + (IS_PHONE ? '' : ' To open these settings, hold the top-left corner for 3 seconds, or tap it 5 times quickly.') + '</p>';
+    '<p class="note">ScatterMap ' + VERSION + '.' + (IS_PHONE ? '' : ' To open these settings, hold the top-left corner for 3 seconds, or tap it 5 times quickly.') + '</p>';
 }
 
 function pTest() {
@@ -1424,19 +1435,19 @@ function onParentChange(el) {
 
 var lastPreview = null;
 var PARENT_ACTIONS = {
-  'p-sync-start': function () { window.BuddySync.startHousehold().then(function () { render(); }, function () { render(); }); render(); },
-  'p-sync-code': function () { window.BuddySync.makePairCode().then(render, render); },
+  'p-sync-start': function () { window.ScatterMapSync.startHousehold().then(function () { render(); }, function () { render(); }); render(); },
+  'p-sync-code': function () { window.ScatterMapSync.makePairCode().then(render, render); },
   'p-sync-join': function () {
     var code = document.getElementById('paircode').value;
-    window.BuddySync.join(code).then(function () { UI.parentTab = 'today'; render(); }, function () { render(); });
+    window.ScatterMapSync.join(code).then(function () { UI.parentTab = 'today'; render(); }, function () { render(); });
   },
   'p-sync-off': function () {
     if (!confirm('Turn off sync on this device? Its settings stay as they are.')) return;
-    window.BuddySync.disconnect().then(render);
+    window.ScatterMapSync.disconnect().then(render);
   },
   'p-sync-remove': function (el) {
     if (!confirm('Remove that device? It will stop syncing.')) return;
-    window.BuddySync.removeMember(el.getAttribute('data-uid')).then(render, render);
+    window.ScatterMapSync.removeMember(el.getAttribute('data-uid')).then(render, render);
   },
   'p-redeem': function (el) {
     var r = S.rewards[+el.getAttribute('data-i')];

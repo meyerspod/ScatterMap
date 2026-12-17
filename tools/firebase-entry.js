@@ -1,4 +1,4 @@
-// Only the Firebase pieces Buddy uses, bundled into one file (js/vendor/firebase.js).
+// Only the Firebase pieces ScatterMap uses, bundled into one file (js/vendor/firebase.js).
 export { initializeApp } from 'firebase/app';
 export { getAuth, signInAnonymously, onAuthStateChanged, connectAuthEmulator } from 'firebase/auth';
 export {

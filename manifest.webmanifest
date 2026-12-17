@@ -1,6 +1,6 @@
 {
-  "name": "Buddy",
-  "short_name": "Buddy",
+  "name": "ScatterMap",
+  "short_name": "ScatterMap",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

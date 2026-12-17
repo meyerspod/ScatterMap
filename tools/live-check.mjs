@@ -1,4 +1,4 @@
-// Checks the real Firebase project: anonymous sign-in works and the rules are the Buddy rules.
+// Checks the real Firebase project: anonymous sign-in works and the rules are the ScatterMap rules.
 // Leaves behind one empty household document with no members.
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously } from 'firebase/auth';
@@ -10,7 +10,7 @@ const auth = getAuth(app), db = getFirestore(app);
 let uid;
 if (!await step('anonymous sign-in', async () => { uid = (await signInAnonymously(auth)).user.uid; })) process.exit(1);
 const ref = doc(db, 'households', 'livecheck-' + Date.now());
-await step('create a household (Buddy rules allow this)', () => setDoc(ref, { members: { [uid]: { name: 'check' } } }));
+await step('create a household (ScatterMap rules allow this)', () => setDoc(ref, { members: { [uid]: { name: 'check' } } }));
 await step('read it back as a member', () => getDoc(ref));
 await step('leave it (remove self)', () => updateDoc(ref, { ['members.' + uid]: deleteField() }));
 const denied = await step('read it after leaving (should FAIL)', () => getDoc(ref));

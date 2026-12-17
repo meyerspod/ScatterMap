@@ -48,7 +48,7 @@ var Sound = (function () {
   //   "ambient"  (day): short sounds only. Follows the mute setting and never shows up on the
   //              lock screen as a media player.
   //   "playback" (overnight, only when sleep sounds or the alarm are on): keeps playing even when
-  //              muted. iOS then lists Buddy on the lock screen like a music app, which is the cost.
+  //              muted. iOS then lists ScatterMap on the lock screen like a music app, which is the cost.
   function setSessionType() {
     try { if (navigator.audioSession) navigator.audioSession.type = playbackOn ? 'playback' : 'ambient'; } catch (e) {}
   }
@@ -62,7 +62,7 @@ var Sound = (function () {
     try {
       if ('mediaSession' in navigator) {
         navigator.mediaSession.metadata = on && window.MediaMetadata ? new MediaMetadata({
-          title: 'Sleep sounds', artist: 'Buddy',
+          title: 'Sleep sounds', artist: 'ScatterMap',
           artwork: [{ src: 'img/icon-512.png', sizes: '512x512', type: 'image/png' }]
         }) : null;
       }

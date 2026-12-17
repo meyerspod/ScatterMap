@@ -1,4 +1,6 @@
-# Buddy
+# ScatterMap
+
+<img src="img/wordmark.png" alt="ScatterMap" width="420">
 
 A routine, reward and sleep screen for one kid, built to run full-screen on an old iPad (6th gen, iPadOS 17).
 It is a plain web page with no build step and no server. All data stays on the iPad in the browser's storage.
@@ -30,6 +32,7 @@ It is a plain web page with no build step and no server. All data stays on the i
 | `js/sound.js` | Sleep sounds, alarm and chimes (generated in code, no audio files) |
 | `js/icons.js` | The picture icons |
 | `js/quickadd.js` | Reads typed events like "Soccer every Sat 9am" |
+| `img/` | App icons and the ScatterMap logo (`logo.svg` is the original drawing) |
 | `sw.js` | Keeps a copy on the iPad so it opens without Wi-Fi |
 | `js/sync.js` | Phone sync through Firebase |
 | `js/firebase-config.js` | Your Firebase project's web config (empty until set up) |
@@ -42,7 +45,7 @@ To try it on a computer: run `python3 -m http.server` in this folder and open ht
 
 ## iPad setup
 
-1. **Open the app in Safari** at its web address, then Share > **Add to Home Screen**. Open it from the new Buddy icon so it runs full-screen.
+1. **Open the app in Safari** at its web address, then Share > **Add to Home Screen**. Open it from the new ScatterMap icon so it runs full-screen.
 2. **Settings > Display & Brightness > Auto-Lock > Never** so the screen never turns off.
 3. **Settings > Accessibility > Display & Text Size > Auto-Brightness: off.** Otherwise the iPad may undo the night dimming.
 4. **Make sure the iPad is not muted** (Control Center) and the volume is up.
@@ -58,10 +61,10 @@ Each step answers one open question. Do them in order.
 
 **1. Sound works at all (2 minutes).** Open Settings > Test & log, press **Wake in 2 min**. The screen should go to night mode and sleep sounds should fade in. Two minutes later the green morning screen and alarm should appear. Press "Let's go!" to finish.
 
-**2. Dimming works while the iPad is locked to Buddy (5 minutes).** This is the one I am least sure of.
+**2. Dimming works while the iPad is locked to ScatterMap (5 minutes).** This is the one I am least sure of.
 - Turn on Settings > Accessibility > **Guided Access** and set a passcode.
 - Make a temporary Shortcuts automation for 3 minutes from now: Set Brightness to 5%.
-- Open Buddy, triple-click the Home button, press Start.
+- Open ScatterMap, triple-click the Home button, press Start.
 - Wait. If the screen dims, Shortcuts automations work under Guided Access.
 
 **3. Overnight.** Set the real lights-out and wake times, tap the screen in the evening, and leave it plugged in. In the morning open Settings > Test & log and look for:
@@ -73,7 +76,7 @@ Each step answers one open question. Do them in order.
 
 Everything stays on the iPad until this is done. It takes about 10 minutes, on the free Firebase plan.
 
-1. Go to https://console.firebase.google.com, sign in with your Google account, and **Create a project** (any name, like "buddy"). You can turn Google Analytics off.
+1. Go to https://console.firebase.google.com, sign in with your Google account, and **Create a project** (any name, like "scattermap"). You can turn Google Analytics off.
 2. **Build > Authentication > Get started > Sign-in method:** turn on **Anonymous** and save.
 3. **Build > Firestore Database > Create database.** Pick a location near you and **production mode**.
 4. In Firestore, open the **Rules** tab, replace everything with the contents of `firestore.rules` from this repo, and **Publish**.
@@ -83,7 +86,7 @@ Everything stays on the iPad until this is done. It takes about 10 minutes, on t
 Then pair:
 
 1. On the iPad: settings > **General** > **Turn on sync**, then **Pair a phone**. A 6-letter code appears for 15 minutes.
-2. On your phone, open `https://meyerspod.github.io/iPad-Hack/` and Add to Home Screen. Phone-sized screens open in grown-up mode on their own. Open it from the new icon and type the code there (the icon keeps its own storage, separate from Safari).
+2. On your phone, open `https://meyerspod.github.io/ScatterMap/` and Add to Home Screen. Phone-sized screens open in grown-up mode on their own. Open it from the new icon and type the code there (the icon keeps its own storage, separate from Safari).
 
 The phone opens straight to the grown-up screens and never plays sounds or alarms. Settings changes go both ways within a few seconds. Stars add up correctly even if both devices change them at the same moment. To unpair a lost phone, remove it under General on the iPad.
 
@@ -101,27 +104,27 @@ Then open `http://127.0.0.1:8000/?emulator` (iPad) and `http://127.0.0.1:8000/?e
 
 ## Google Calendar
 
-Buddy shows everything on **his own Google calendar**. To put something on his iPad, add his Gmail address as a guest on the event, from your own calendar like any other invite. Changes you make to the event show up on his iPad too.
+ScatterMap shows everything on **his own Google calendar**. To put something on his iPad, add his Gmail address as a guest on the event, from your own calendar like any other invite. Changes you make to the event show up on his iPad too.
 
 - Put **#countdown** in an event's title or notes to also give it a countdown card. The tag is removed from the name he sees.
 - Events on his calendar never get a spoken reminder.
 - Invitations show whether or not anyone answers them. If one is declined on his account, it disappears.
-- Buddy checks for changes every 15 minutes (or tap Check now on the phone's Events tab).
+- ScatterMap checks for changes every 15 minutes (or tap Check now on the phone's Events tab).
 
-How it works: a small script runs inside his Google account and hands his upcoming events to Buddy through a private link. The link is stored in your Buddy household (Firebase), not in this repo.
+How it works: a small script runs inside his Google account and hands his upcoming events to ScatterMap through a private link. The link is stored in your ScatterMap household (Firebase), not in this repo.
 
 **His Google account.** Google only allows Gmail accounts for kids under 13 as supervised (Family Link) accounts, and it is not certain the script below is allowed to run on one. The simpler route is a regular account that you own, named for him, used only for his calendar. In that account's Google Calendar settings, under **Event settings, Add invitations to my calendar**, pick **From everyone** so your invites land on his calendar without anyone accepting them.
 
 Setup, once, on your Mac (use a private window or a separate browser profile signed in as **his** account, so the script runs as him):
 
-1. **Make the script.** Go to [script.google.com](https://script.google.com), click **New project**, and name it "Buddy calendar". Delete what is in the editor and paste in everything from [tools/google-calendar.gs](tools/google-calendar.gs) (open it on GitHub and click the copy button). Click the save icon.
+1. **Make the script.** Go to [script.google.com](https://script.google.com), click **New project**, and name it "ScatterMap calendar". Delete what is in the editor and paste in everything from [tools/google-calendar.gs](tools/google-calendar.gs) (open it on GitHub and click the copy button). Click the save icon.
 2. **Deploy it.** Click **Deploy**, then **New deployment**. Click the gear next to "Select type" and pick **Web app**. Set **Execute as: Me** and **Who has access: Anyone**. Click **Deploy**.
-3. **Allow it.** Google asks you to authorize. Pick his account. You will see "Google hasn't verified this app": that is normal for a script you wrote yourself. Click **Advanced**, then **Go to Buddy calendar**, then **Allow**. Google's wording says it can manage calendars because that is how it describes calendar access; this script only reads.
-4. **Get the link.** Back in the editor, pick **showBuddyLink** in the function menu at the top and click **Run**. The log at the bottom shows a link ending in `?key=...` and how many events it found. Copy the link.
-5. **Paste it into Buddy.** In Buddy on your phone: Events tab, Google Calendar, paste the link. It should say "Checked ...: N upcoming events" within a few seconds. The iPad picks up the link through sync.
+3. **Allow it.** Google asks you to authorize. Pick his account. You will see "Google hasn't verified this app": that is normal for a script you wrote yourself. Click **Advanced**, then **Go to ScatterMap calendar**, then **Allow**. Google's wording says it can manage calendars because that is how it describes calendar access; this script only reads.
+4. **Get the link.** Back in the editor, pick **showScatterMapLink** in the function menu at the top and click **Run**. The log at the bottom shows a link ending in `?key=...` and how many events it found. Copy the link.
+5. **Paste it into ScatterMap.** In ScatterMap on your phone: Events tab, Google Calendar, paste the link. It should say "Checked ...: N upcoming events" within a few seconds. The iPad picks up the link through sync.
 
-If the link ever gets out, run **makeNewBuddyKey** in the script and paste the new link into Buddy; the old one stops working. If you change the script later, use **Deploy, Manage deployments**, the pencil, Version: **New version**, so the link keeps working with the new code.
+If the link ever gets out, run **makeNewScatterMapKey** in the script and paste the new link into ScatterMap; the old one stops working. If you change the script later, use **Deploy, Manage deployments**, the pencil, Version: **New version**, so the link keeps working with the new code.
 
 ## Locking it down (after testing)
 
-Once everything works, use Apple Configurator 2 on the Mac to supervise the iPad and turn on Single App Mode, so it boots straight into Buddy. Supervising **erases the iPad**, so this comes last.
+Once everything works, use Apple Configurator 2 on the Mac to supervise the iPad and turn on Single App Mode, so it boots straight into ScatterMap. Supervising **erases the iPad**, so this comes last.
