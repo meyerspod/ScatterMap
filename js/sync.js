@@ -4,7 +4,7 @@ import * as fb from './vendor/firebase.js';
 import firebaseConfig from './firebase-config.js';
 
 var SYNC_KEY = 'scattermap.sync';
-var CONFIG_KEYS = ['childName', 'pin', 'voice', 'routines', 'schedule', 'events', 'sleep', 'rewards', 'countdowns', 'gcal'];
+var CONFIG_KEYS = ['childName', 'pin', 'voice', 'routines', 'schedule', 'events', 'sleep', 'rewards', 'countdowns', 'gcal', 'weather'];
 var CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 var params = new URLSearchParams(location.search);

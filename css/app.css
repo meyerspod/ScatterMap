@@ -427,3 +427,55 @@ body.mode-day #screen { padding-bottom: 0; }
 .f input.wide { width: 100%; font-size: 15px; }
 .evrow.ro { border-top: 1px solid #f1f5f9; border-radius: 0; }
 .evrow .tag { font-style: normal; font-size: 12px; font-weight: 800; color: #6366f1; background: #eef2ff; padding: 2px 8px; border-radius: 99px; vertical-align: middle; }
+
+/* ---------- 0.8: weather ---------- */
+.wxchip { display: flex; align-items: center; gap: 6px; align-self: center; background: #fff; border-radius: 99px; padding: 6px 16px 6px 10px; font-size: 22px; color: var(--ink); box-shadow: 0 2px 0 rgba(15, 23, 42, .06); }
+.wxchip .icon { font-size: 34px; color: #0ea5e9; }
+.wx { display: flex; flex-direction: column; gap: 12px; }
+.wxmain { background: #fff; border-radius: 26px; padding: 18px 20px 20px; }
+.wxsum { display: flex; align-items: center; gap: 18px; }
+.wxbig { font-size: 110px; color: #0ea5e9; line-height: 0; flex: none; }
+.wxtxt { flex: 1; min-width: 0; }
+.wxtxt h2 { margin: 0; font-size: 40px; line-height: 1.1; }
+.wxtxt .hl { margin: 6px 0 0; font-size: 26px; color: var(--muted); font-weight: 600; }
+.wxtxt .hl b { color: var(--ink); }
+.wxrain { margin: 6px 0 0; font-size: 22px; font-weight: 800; color: #0369a1; display: flex; align-items: center; gap: 6px; }
+.wxrain .icon { font-size: 26px; }
+.wxsay { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; background: #e0f2fe; color: #0369a1; border-radius: 22px; padding: 12px 18px; font-size: 18px; font-weight: 800; }
+.wxsay .icon { font-size: 46px; }
+.wearhead { margin: 18px 0 10px; font-size: 18px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+.wear { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
+.wearcard { display: flex; flex-direction: column; align-items: center; gap: 6px; background: #f0f9ff; border-radius: 20px; padding: 12px 6px 10px; text-align: center; font-size: 18px; font-weight: 700; line-height: 1.15; }
+.wearcard .icon { font-size: 54px; color: #0c4a6e; }
+.wxnote { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; background: #fef3c7; color: #92400e; border-radius: 16px; padding: 10px 14px; font-size: 21px; font-weight: 700; }
+.wxnote .icon { font-size: 32px; flex: none; }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.wday { display: flex; flex-direction: column; align-items: center; gap: 2px; background: #fff; border-radius: 18px; padding: 10px 4px 6px; font-size: 20px; }
+.wday b { font-size: 17px; color: var(--muted); }
+.wday > .icon { font-size: 42px; color: #0ea5e9; margin: 2px 0; }
+.wday span { font-weight: 800; }
+.wday small { color: var(--muted); font-weight: 700; font-size: 16px; }
+.wday .wet { height: 22px; font-size: 20px; color: #0369a1; font-style: normal; }
+.wday.on { background: #1e293b; color: #fff; }
+.wday.on b, .wday.on small { color: #cbd5e1; }
+.wday.on > .icon, .wday.on .wet { color: #7dd3fc; }
+.wxcredit { margin: 0; text-align: center; font-size: 13px; }
+.wxcredit a { color: #94a3b8; }
+.wxhint { display: flex; gap: 1px; justify-content: center; flex-wrap: wrap; font-size: 21px; color: #0369a1; max-width: 100%; }
+.wake .wake-wx { font-size: 26px; margin-top: -12px; background: rgba(255, 255, 255, .5); padding: 8px 22px; border-radius: 99px; display: flex; align-items: center; gap: 10px; }
+.wake-wx > .icon { font-size: 38px; }
+.wearmini { display: flex; gap: 4px; font-size: 32px; margin-left: 6px; }
+.wxrow { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-top: 1px solid #f1f5f9; }
+.box h3 + .wxrow { border-top: 0; }
+.wxrow > .icon { font-size: 34px; color: #0ea5e9; flex: none; }
+.wxrow span { display: flex; flex-direction: column; gap: 2px; }
+.wxrow b { font-size: 16px; }
+.wxrow small { color: var(--muted); font-size: 14px; line-height: 1.4; }
+.wxpick { border-top: 1px solid #f1f5f9; border-radius: 0; }
+.wxrules { margin: 0; padding-left: 20px; font-size: 15px; line-height: 1.5; }
+@media (orientation: portrait) {
+  .navbtn { font-size: 19px; gap: 6px; padding: 12px 6px; }
+  .navbtn .icon { font-size: 30px; }
+  .top { gap: 12px; }
+  .date { font-size: 20px; }
+}

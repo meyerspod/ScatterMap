@@ -7,7 +7,7 @@ It is a plain web page with no build step and no server. All data stays on the i
 
 ## What it does
 
-- **Three pages:** buttons along the bottom switch between Routines, Calendar and Countdowns. After 3 minutes without a tap it goes back to Routines.
+- **Four pages:** buttons along the bottom switch between Routines, Calendar, Countdowns and Weather. After 3 minutes without a tap it goes back to Routines.
 - **Routines:** every routine for today on one page, grouped by time of day (Morning, After school, Bedtime), each with picture cards. The one happening now is marked and scrolled into view. Tap a card when the task is done.
 - **Stars and rewards:** each task earns stars. Rewards show progress. Cashing one in needs the grown-up code.
 - **Visual timer:** tasks with a timer (like "Brush teeth, 2 min") get a shrinking circle.
@@ -19,6 +19,7 @@ It is a plain web page with no build step and no server. All data stays on the i
 - **Countdowns:** he can make his own, for big things ("10 sleeps until Trip to Grandma") small ones ("15 minutes until the park"), or a set day and time ("Saturday 4:30 PM"), which shows a live countdown like "2 days and 10:09:57". Minute countdowns tick down live and celebrate when they finish. Grown-up events also show here as countdowns he can see but not remove. Events can happen once, every week or every year, and get a spoken reminder beforehand.
 - **Quick add for events:** on the phone, type an event the way you would say it ("Soccer every Sat 9am", "Dentist Thu 3:30pm", "Mia's birthday Mar 4") and tap Add. A preview shows how it was read before you add it, and it picks a picture from the words. Tap any event in the list to change it.
 - **Google Calendar:** everything on his own Google calendar shows on his iPad. Invite his Gmail address to an event to add it; put #countdown in it to also get a countdown. See below.
+- **Weather and what to wear:** today's forecast and the next 6 days, with picture cards for what to wear that play it safe (an extra layer, rain gear or sunscreen when in doubt). The temperature sits at the top of every page, "Get dressed" shows small clothing pictures, the wake-up screen shows the day's weather, and the voice reads it out when he taps Let's go or Hear it. After 5 PM the Weather page shows tomorrow, for laying out clothes. See below.
 - **Phone sync:** change settings, check off tasks, give rewards and see the iPad's activity log from your phone. Uses Firebase (free) once it is set up, see below.
 - **Grown-up settings:** hold the top-left corner of the screen for 3 seconds (or tap it 5 times quickly), then enter the code (starts as **1234**, change it under General).
 
@@ -32,6 +33,7 @@ It is a plain web page with no build step and no server. All data stays on the i
 | `js/sound.js` | Sleep sounds, alarm and chimes (generated in code, no audio files) |
 | `js/icons.js` | The picture icons |
 | `js/quickadd.js` | Reads typed events like "Soccer every Sat 9am" |
+| `js/weather.js` | Forecast from Open-Meteo and the what-to-wear rules |
 | `img/` | App icons and the ScatterMap logo (`logo.svg` is the original drawing) |
 | `sw.js` | Keeps a copy on the iPad so it opens without Wi-Fi |
 | `js/sync.js` | Phone sync through Firebase |
@@ -124,6 +126,32 @@ Setup, once, on your Mac (use a private window or a separate browser profile sig
 5. **Paste it into ScatterMap.** In ScatterMap on your phone: Events tab, Google Calendar, paste the link. It should say "Checked ...: N upcoming events" within a few seconds. The iPad picks up the link through sync.
 
 If the link ever gets out, run **makeNewScatterMapKey** in the script and paste the new link into ScatterMap; the old one stops working. If you change the script later, use **Deploy, Manage deployments**, the pencil, Version: **New version**, so the link keeps working with the new code.
+
+## Weather
+
+Set it up on the phone (or in the iPad's grown-up settings): **Weather** tab, type your town or ZIP code, tap **Search**, and pick the right one. Or tap **Use this phone's location** while you are at home. The place syncs to the iPad. The location is rounded to about a kilometer before it is saved.
+
+The forecast comes from [Open-Meteo](https://open-meteo.com/), which is free for personal use and needs no account or key. Each device checks every 30 minutes and keeps the last forecast for when the Wi-Fi drops.
+
+**How the clothing tips work.** They look at the coldest it will feel (wind chill included) between his wake-up time and 7 PM, so a cold morning counts even if the afternoon is warm.
+
+| When | He is told |
+|---|---|
+| Feels below 68°F | Hoodie |
+| Below 65°F | Long pants (otherwise shorts) |
+| Below 60°F | Long sleeves and a jacket |
+| Below 50°F | Warm coat and warm hat |
+| Below 40°F | Winter coat and gloves |
+| Below 25°F | Scarf too |
+| 30% chance of rain or more | Rain jacket (or "coat with a hood" when it is coat weather) |
+| 50% chance, or a tenth of an inch | Rain boots |
+| Any snow falling, or ¾ inch on the ground | Snow boots; snow pants from half an inch of new snow or 2 inches on the ground |
+| UV index 3 or more | Sunscreen; sun hat at 6 |
+| Feels 80°F or more | Water bottle |
+
+He also gets a short warning for thunder, icy rain, very cold (under 10°F), very hot (90°F and up), strong wind (gusts of 30 mph), and days that swing 18°F or more ("wear layers you can take off"). The phone's Weather tab lists the same rules and shows what his iPad will say for each of the next 7 days. Temperatures can be shown in Celsius instead (the rules stay the same).
+
+Weather data by [Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Locking it down (after testing)
 

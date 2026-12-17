@@ -2,7 +2,7 @@
 // Everything is stored on the device in localStorage. There is no server.
 'use strict';
 
-var VERSION = '0.7.0';
+var VERSION = '0.8.0';
 var SCHEMA = 2;
 var STORE_KEY = 'scattermap.v1';
 
@@ -62,6 +62,8 @@ var DEFAULTS = {
   // Countdowns he makes himself: { id, icon, label, kind: 'days' | 'minutes', date | startAt + endAt }.
   countdowns: [],
   gcal: { url: '' },
+  // Weather: the place (rounded to about a kilometer) and F or C.
+  weather: { place: '', lat: null, lon: null, unit: 'F' },
   sleep: {
     school: { wake: '07:00', bedtime: '20:00' },
     off: { wake: '08:00', bedtime: '20:30' },
@@ -426,7 +428,7 @@ function keepAwake() {
 var UI = {
   lastMode: null, lastActiveId: undefined, selected: null,
   overlay: IS_PHONE ? 'parent' : null, timer: null, parentTab: 'today',
-  page: 'routines', calMonth: null, calSel: null, cdDraft: null, qadd: '', qaddDone: null, evOpen: null, evFlash: null, lastTouch: Date.now(), scrollToNow: true,
+  page: 'routines', wxSel: null, wxEdit: false, wxq: '', wxResults: null, wxMsg: '', calMonth: null, calSel: null, cdDraft: null, qadd: '', qaddDone: null, evOpen: null, evFlash: null, lastTouch: Date.now(), scrollToNow: true,
   pin: '', pinThen: null, pinError: false,
   peekUntil: 0, spoken: {}
 };
@@ -520,13 +522,13 @@ function updateClocks() {
 function renderDay() {
   var page = UI.page || 'routines';
   var now = new Date();
-  var h = '<header class="top">' + clockHTML() + '<div class="date" data-clock="date"></div>' +
+  var h = '<header class="top">' + clockHTML() + '<div class="date" data-clock="date"></div>' + wxChip() +
     '<span class="daytype ' + dayType(now) + '">' + esc(dayTypeLabel(now)) + '</span>' +
     '<button class="stars-btn" data-action="rewards">' + icon('star', 'fill') + '<b>' + S.stars + '</b></button></header>';
-  var body = page === 'calendar' ? renderCalendarPage() : page === 'countdowns' ? renderCountdownsPage() : renderRoutinesPage();
+  var body = page === 'calendar' ? renderCalendarPage() : page === 'countdowns' ? renderCountdownsPage() : page === 'weather' ? renderWeatherPage() : renderRoutinesPage();
   h += '<div class="content" data-page="' + page + '">' + body + '</div>';
   var evN = eventsToday(now).length;
-  h += '<nav class="nav">' + [['routines', 'Routines', 'check'], ['calendar', 'Calendar', 'calendar'], ['countdowns', 'Countdowns', 'hourglass']].map(function (p) {
+  h += '<nav class="nav">' + [['routines', 'Routines', 'check'], ['calendar', 'Calendar', 'calendar'], ['countdowns', 'Countdowns', 'hourglass'], ['weather', 'Weather', 'partsun']].map(function (p) {
     var badge = p[0] === 'calendar' && evN ? '<i class="badge">' + evN + '</i>' : '';
     return '<button class="navbtn' + (page === p[0] ? ' on' : '') + '" data-action="page" data-page="' + p[0] + '">' + icon(p[2]) + '<span>' + p[1] + '</span>' + badge + '</button>';
   }).join('') + '</nav>';
@@ -538,7 +540,7 @@ function renderDay() {
 function taskCard(r, t) {
   var done = isDone(r.id, t.id);
   return '<div class="card' + (done ? ' done' : '') + '" role="button" data-action="toggle" data-rid="' + r.id + '" data-tid="' + t.id + '">' +
-    '<span class="ic">' + icon(t.icon) + '</span><span class="lbl">' + esc(t.label) + '</span>' +
+    '<span class="ic">' + icon(t.icon) + '</span><span class="lbl">' + esc(t.label) + '</span>' + (done ? '' : wxDressHint(r, t)) +
     (done ? '<span class="chk">' + icon('check') + '</span>' : '') +
     (t.minutes && !done ? '<button class="tmr" data-action="timer" data-rid="' + r.id + '" data-tid="' + t.id + '">' + icon('timer') + t.minutes + ' min</button>' : '') +
     '</div>';
@@ -794,7 +796,7 @@ function renderWake() {
   return '<div class="wake" data-action="wake-tap"><div class="sun">' + icon('sun') + '</div>' +
     '<h1>Good morning' + esc(greetingName()) + '!</h1><p>You can get up now.</p>' +
     (eventsToday().length ? '<p class="wake-today">Today: ' + eventsToday().map(function (e) { return esc(e.label); }).join(', ') + '</p>' : '') +
-    '<button class="go" data-action="wake-ack">Let\'s go!</button>' + clockHTML() + '</div>';
+    wxWakeLine() + '<button class="go" data-action="wake-ack">Let\'s go!</button>' + clockHTML() + '</div>';
 }
 
 // ---------- overlays (kid side) ----------
@@ -948,6 +950,7 @@ var ACTIONS = {
     UI.page = el.getAttribute('data-page');
     if (UI.page === 'routines') UI.scrollToNow = true;
     if (UI.page === 'calendar') { UI.calMonth = null; UI.calSel = null; }
+    if (UI.page === 'weather') UI.wxSel = null;
     render();
   },
   'cal-day': function (el) {
@@ -1083,7 +1086,8 @@ var ACTIONS = {
     UI.selected = null;
     var r = activeRoutine();
     var evs = eventsToday().map(function (e) { return e.label + (e.time ? ' at ' + fmtHM(e.time) : ''); });
-    say('Good morning' + greetingName() + '!' + (evs.length ? ' Today you have ' + evs.join(', and ') + '.' : '') +
+    var wx = wxSpeech(dateKey());
+    say('Good morning' + greetingName() + '!' + (wx ? ' ' + wx : '') + (evs.length ? ' Today you have ' + evs.join(', and ') + '.' : '') +
       (r ? ' Time for your ' + r.name.toLowerCase() + ' routine.' : ''));
     render();
   }
@@ -1112,7 +1116,7 @@ function iconSel(path, val) {
 function renderParent() {
   var Sy = window.ScatterMapSync;
   if (IS_PHONE && !(Sy && Sy.hid)) return renderPairPhone();
-  var tabs = [['today', 'Today'], ['routines', 'Routines'], ['schedule', 'School days'], ['events', 'Events'], ['sleep', 'Sleep & alarm'],
+  var tabs = [['today', 'Today'], ['routines', 'Routines'], ['schedule', 'School days'], ['events', 'Events'], ['weather', 'Weather'], ['sleep', 'Sleep & alarm'],
     ['rewards', 'Rewards'], ['general', 'General']];
   if (!IS_PHONE) tabs.push(['test', 'Test & log']);
   if (!tabs.some(function (t) { return t[0] === UI.parentTab; })) UI.parentTab = 'today';
@@ -1121,7 +1125,7 @@ function renderParent() {
     '<nav class="ptabs">' + tabs.map(function (t) {
       return '<button class="' + (UI.parentTab === t[0] ? 'on' : '') + '" data-action="p-tab" data-tab="' + t[0] + '">' + t[1] + '</button>';
     }).join('') + '</nav><div class="pbody">';
-  h += ({ today: pToday, routines: pRoutines, schedule: pSchedule, events: pEvents, sleep: pSleep, rewards: pRewards, general: pGeneral, test: pTest })[UI.parentTab]();
+  h += ({ today: pToday, routines: pRoutines, schedule: pSchedule, events: pEvents, weather: pWeather, sleep: pSleep, rewards: pRewards, general: pGeneral, test: pTest })[UI.parentTab]();
   return h + '</div></div>';
 }
 
@@ -1327,7 +1331,7 @@ function renderPairPhone() {
 
 function pToday() {
   var now = new Date();
-  var h = (IS_PHONE ? quickAddBox() : '') + '<section class="box today-sum"><div class="row wrap"><span class="daytype ' + dayType(now) + '">' + esc(dayTypeLabel(now)) + '</span>' +
+  var h = (IS_PHONE ? quickAddBox() : '') + pWeatherToday() + '<section class="box today-sum"><div class="row wrap"><span class="daytype ' + dayType(now) + '">' + esc(dayTypeLabel(now)) + '</span>' +
     '<span class="starsum">' + icon('star', 'fill') + ' <b>' + S.stars + '</b> stars</span></div>' +
     '<p class="note">Tonight: lights out at <b>' + fmtHM(bedHM(now)) + '</b>, wake at <b>' + fmtHM(wakeHM(addDays(now, 1))) + '</b>.</p>';
   var evs = eventsToday(now), cds = countdowns(now);
@@ -1584,12 +1588,13 @@ document.addEventListener('click', function (e) {
   var el = e.target.closest('[data-action]');
   if (!el) return;
   var a = el.getAttribute('data-action');
-  var fn = ACTIONS[a] || PARENT_ACTIONS[a];
+  var fn = ACTIONS[a] || PARENT_ACTIONS[a] || WX_ACTIONS[a];
   if (fn) { e.preventDefault(); e.stopPropagation(); fn(el); }
 });
 
 document.addEventListener('input', function (e) {
   if (e.target.id === 'cdname' && UI.cdDraft) UI.cdDraft.label = e.target.value;
+  if (e.target.id === 'wxq') UI.wxq = e.target.value;
   if (e.target.id === 'qadd') {
     UI.qadd = e.target.value; UI.qaddDone = null;
     var pv = document.getElementById('qprev');
@@ -1599,6 +1604,7 @@ document.addEventListener('input', function (e) {
 
 document.addEventListener('keydown', function (e) {
   if (e.target.id === 'qadd' && e.key === 'Enter') { e.preventDefault(); PARENT_ACTIONS['p-qadd'](); }
+  if (e.target.id === 'wxq' && e.key === 'Enter') { e.preventDefault(); wxSearch(); }
 });
 
 document.addEventListener('change', function (e) {
@@ -1675,6 +1681,7 @@ function wantPlayback(m) {
 function tick() {
   var newDay = ensureToday();
   gcalFetch(false);
+  wxFetch(false);
   var m = mode();
   if (!IS_PHONE && m !== 'parent') Sound.setPlayback(wantPlayback(m));
   if (m !== UI.lastMode) {
